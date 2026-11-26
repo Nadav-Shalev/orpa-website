@@ -1,0 +1,24 @@
+// Cloudflare Workers configuration — LOCAL DEVELOPMENT ONLY (ORPA-002).
+//
+// Nothing here refers to a real Cloudflare resource. No database, KV namespace, or Worker has
+// been created on Cloudflare, and none may be created or deployed without explicit owner approval
+// (see AGENTS.md). The Astro adapter adds `main` (its server entrypoint) and the `ASSETS`
+// binding itself, so they are intentionally not repeated here.
+//
+// After changing this file, run `npm run cf-typegen` to regenerate worker-configuration.d.ts.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "orpa-dolev-website",
+  // Pinned to the date supported by the installed workerd runtime (workerd 1.20261116.1).
+  "compatibility_date": "2026-11-16",
+  "d1_databases": [
+    {
+      // Application database. Access it only from server code via `env.DB`.
+      "binding": "DB",
+      "database_name": "orpa-dolev",
+      // No `database_id`: local D1 (Miniflare) does not need one. A real ID is added only when
+      // a remote database is created, with owner approval (ORPA-008).
+      "migrations_dir": "migrations",
+    },
+  ],
+}

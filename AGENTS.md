@@ -13,6 +13,7 @@ is.** Read this file completely before doing anything.
    1. `AGENTS.md` (this file)
    2. `docs/HANDOFF.md` — current project state, decisions, and where to resume
    3. `docs/TASKS.md` — master checklist and acceptance criteria
+   4. `docs/DATABASE.md` — before any work that touches the database
 2. Inspect the repository and run `git status` / `git log --oneline -10`.
 3. Compare the documented status with the actual code. If they disagree, **trust the code**,
    then fix the documentation before continuing (and say so in `docs/HANDOFF.md`).
@@ -53,9 +54,11 @@ Run the full gate and make sure it passes:
 npm run verify
 ```
 
-`verify` = `format:check` → `lint` → `check` (astro check / TypeScript) → `test` → `build` →
-`test:build` (checks the generated HTML). If you cannot get it green, record exactly which step
-fails and why in `docs/HANDOFF.md`.
+`verify` = `format:check` → `lint` → `cf-typegen:check` (Worker types up to date) → `check`
+(astro check / TypeScript) → `test` (unit + component) → `test:db` (D1 integration, temporary
+local databases) → `build` → `test:build` (generated output) → `test:runtime` (starts and stops
+`astro preview` on workerd). If you cannot get it green, record exactly which step fails and why
+in `docs/HANDOFF.md`.
 
 ## 4. If you may run out of context/tokens or must stop
 
@@ -87,6 +90,36 @@ actually was.**
   errors); **`src/fetch.ts` is a reserved filename** (Astro advanced routing) — never create it for
   anything else; `compressHTML` defaults to `'jsx'`.
 - Do not put `.md`/`.mdx` files in `src/pages/` unless they are meant to be routes.
+- **Cloudflare (verified 2026-11-26):** `@astrojs/cloudflare` 14.x runs `astro dev` and
+  `astro preview` on workerd. **`wrangler` is pinned exactly** to the version that the adapter's
+  `@cloudflare/vite-plugin` pins (currently 4.163.0) so the CLI and the runtime share one local
+  D1 engine — move them together. `Astro.locals.runtime` does not exist; read bindings with
+  `import { env } from 'cloudflare:workers'`. The adapter is skipped when Vitest loads
+  `astro.config.ts` (see `docs/HANDOFF.md`, decision 11).
+
+### Cloudflare & database rules (from ORPA-002)
+
+- **Local only.** Every D1/wrangler command uses `--local`. Never run `--remote`,
+  `wrangler deploy`, `wrangler d1 create`, `wrangler secret put`, or anything that creates or
+  changes Cloudflare resources without explicit owner approval. Never put a real `database_id`,
+  account ID, or token in the repository.
+- **Migrations are append-only** (`migrations/000N_*.sql`). Never edit a migration that has been
+  applied anywhere; add a new one. No destructive migrations (dropping tables/columns, data-losing
+  rebuilds) without owner approval. Read `docs/DATABASE.md` → "Writing a new migration".
+- Keep `src/server/db/schema.ts`, `docs/DATABASE.md`, and the SQL `CHECK` value lists in sync;
+  SQL locale values must match `src/i18n/config.ts` (tests enforce both).
+- **Always parameterized SQL** (`src/server/db/query.ts`); never interpolate values.
+- Only thin route files (`src/pages/api/*.ts`) import `cloudflare:workers`; server functions take
+  `env: unknown` or `D1Database` so they stay testable in Node.
+- After changing `wrangler.jsonc` (bindings, compatibility date), run `npm run cf-typegen` and
+  commit `worker-configuration.d.ts` (never edit it by hand).
+- Pages stay prerendered unless they truly need request-time data (`export const prerender =
+false` only where required).
+- **URL policy:** `/` → 302 `/he`; canonical URLs have no trailing slash; trailing-slash public
+  page URLs → 301 via the locale-scoped rules in `src/integrations/trailing-slash-redirects.ts`.
+  Never add generic/blanket redirect rules that would match `/api/*`.
+- Development data only in `db/seed/development.sql` (fake, `dev-` IDs). No real client data or
+  Wix content in the repository.
 
 ### Internationalization & RTL
 
@@ -111,9 +144,14 @@ item, and `lang`/`hreflang` on language links. Do not regress these.
 ### Code organization
 
 - `src/server/` — server-only code (DB, auth, email, secrets). Never import it from React
-  components or client scripts.
-- `src/pages/api/` — future API endpoints (requires the Cloudflare adapter, planned for ORPA-002).
+  components or client scripts (ESLint enforces this for `src/components/react/**`).
+- `src/pages/api/` — on-demand API endpoints (`export const prerender = false`), run in the Worker.
+- `src/integrations/` — build-time Astro integrations (Node only, never shipped to the Worker).
 - `src/components/ui/` — reusable Astro UI; `src/components/react/` — interactive React islands.
+- `migrations/` — D1 schema migrations; `db/` — development seed and inspection queries;
+  `scripts/` — local maintenance scripts.
+- Tests: `tests/unit`, `tests/components` (`npm test`), `tests/db` (`test:db`), `tests/build`
+  (`test:build`), `tests/runtime` (`test:runtime`).
 - Path alias: `@/*` → `src/*`.
 
 ### Git conventions
@@ -122,5 +160,6 @@ item, and `lang`/`hreflang` on language links. Do not regress these.
 - Conventional commit messages (`feat:`, `fix:`, `chore:`, `docs:`, `test:` …).
 - **Do not add `Co-Authored-By` or other AI-attribution trailers to commit messages** (owner's
   instruction).
-- Commit only verified, working states. Never commit `.env`, `.dev.vars`, or `dist/`.
+- Commit only verified, working states. Never commit `.env`, `.dev.vars`, `dist/`, `.wrangler/`,
+  or any local database file (`*.sqlite`).
 - Do not push or deploy without explicit user approval.

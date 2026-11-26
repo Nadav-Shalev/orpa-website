@@ -1,0 +1,13 @@
+# Local Cloudflare Worker variables and secrets for orpadolev.com
+#
+# Copy to `.dev.vars` (git-ignored). `astro dev` / `astro preview` (workerd) and wrangler read it.
+# NEVER commit real secrets. Put variable NAMES only in this example file.
+# After adding or renaming a variable, run `npm run cf-typegen` to update the Env types.
+#
+# ORPA-002 (Cloudflare Runtime & Database) requires NO variables: the D1 database is a binding
+# (`DB`, configured in wrangler.jsonc), not a secret.
+#
+# Planned (NOT YET USED — names may change when the related task is implemented):
+#   ORPA-003 Authentication:   BETTER_AUTH_SECRET, BETTER_AUTH_URL
+#   ORPA-004 AI translation:   TRANSLATION_API_KEY
+#   ORPA-007 Email delivery:   EMAIL_API_KEY, CONTACT_RECIPIENT_EMAIL

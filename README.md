@@ -1,16 +1,18 @@
 # Orpa Dolev — Website & CMS
 
 Bilingual (Hebrew RTL / English LTR) law-firm website with a custom CMS, planned for
-`orpadolev.com`. Built with Astro, TypeScript, React, and Tailwind CSS; the backend will run on
-Cloudflare Workers (D1, R2) in later tasks.
+`orpadolev.com`. Built with Astro, TypeScript, React, and Tailwind CSS, running on Cloudflare
+Workers with a Cloudflare D1 database (R2 media storage comes later).
 
-**Current stage:** ORPA-001 — Project Foundation (placeholder pages only). Nothing is deployed.
+**Current stage:** ORPA-002 — Cloudflare runtime and a **local** D1 database (placeholder pages,
+no CMS yet). Nothing is deployed and no Cloudflare account is needed.
 
-| Read this                            | For                                                     |
-| ------------------------------------ | ------------------------------------------------------- |
-| [`AGENTS.md`](AGENTS.md)             | Rules for every coding agent / contributor              |
-| [`docs/HANDOFF.md`](docs/HANDOFF.md) | Current state, architecture, decisions, how to continue |
-| [`docs/TASKS.md`](docs/TASKS.md)     | Roadmap and task checklists                             |
+| Read this                              | For                                                     |
+| -------------------------------------- | ------------------------------------------------------- |
+| [`AGENTS.md`](AGENTS.md)               | Rules for every coding agent / contributor              |
+| [`docs/HANDOFF.md`](docs/HANDOFF.md)   | Current state, architecture, decisions, how to continue |
+| [`docs/TASKS.md`](docs/TASKS.md)       | Roadmap and task checklists                             |
+| [`docs/DATABASE.md`](docs/DATABASE.md) | Database schema, local database commands, migrations    |
 
 ---
 
@@ -40,7 +42,15 @@ npm ci
 ```
 
 `npm ci` installs the exact versions from `package-lock.json`. No environment variables or
-external services are needed for local development (see `.env.example`).
+external services are needed for local development (see `.env.example` and
+`.dev.vars.example`).
+
+Create the local database (a file under `.wrangler/`, never committed) with fake development
+data:
+
+```powershell
+npm run db:reset:local
+```
 
 ## Run locally
 
@@ -48,32 +58,43 @@ external services are needed for local development (see `.env.example`).
 npm run dev
 ```
 
-Open <http://localhost:4321>. The root redirects to the Hebrew site.
+Open <http://localhost:4321>. The dev server runs the real Cloudflare Workers runtime (workerd)
+with the local database.
 
-| URL         | Page                      |
-| ----------- | ------------------------- |
-| `/`         | Redirect to `/he` + links |
-| `/he`       | Hebrew home (RTL)         |
-| `/he/about` | Hebrew placeholder page   |
-| `/en`       | English home (LTR)        |
-| `/en/about` | English placeholder page  |
+| URL           | Page                                               |
+| ------------- | -------------------------------------------------- |
+| `/`           | Redirects to `/he` (HTTP 302)                      |
+| `/he`         | Hebrew home (RTL)                                  |
+| `/he/about`   | Hebrew placeholder page                            |
+| `/en`         | English home (LTR)                                 |
+| `/en/about`   | English placeholder page                           |
+| `/api/health` | `{"status":"ok","database":"ok"}` — database check |
 
-URLs have no trailing slash; `/he/` returns 404 by design.
+URLs have no trailing slash. In `npm run preview` (and production) `/he/` redirects permanently
+(301) to `/he`; `npm run dev` answers such URLs with 404 and `/` with 301 instead of 302 — both are
+known dev-only differences (see `docs/HANDOFF.md` → URL behaviour by environment).
 
 ## Commands
 
-| Command              | What it does                                                         |
-| -------------------- | -------------------------------------------------------------------- |
-| `npm run dev`        | Development server with hot reload (port 4321)                       |
-| `npm run build`      | Production build into `dist/`                                        |
-| `npm run preview`    | Serve the production build locally                                   |
-| `npm run check`      | TypeScript + Astro diagnostics (`astro check`)                       |
-| `npm run lint`       | ESLint (`npm run lint:fix` to auto-fix)                              |
-| `npm run format`     | Format all files with Prettier (`format:check` only checks)          |
-| `npm test`           | Unit + component tests (Vitest)                                      |
-| `npm run test:watch` | Tests in watch mode                                                  |
-| `npm run test:build` | Checks the generated HTML in `dist/` (run after `build`)             |
-| `npm run verify`     | Everything above in order — must pass before any work is called done |
+| Command                | What it does                                                         |
+| ---------------------- | -------------------------------------------------------------------- |
+| `npm run dev`          | Development server with hot reload (port 4321, Workers runtime)      |
+| `npm run build`        | Production build into `dist/client` (pages) + `dist/server` (Worker) |
+| `npm run preview`      | Serve the production build locally on the Workers runtime            |
+| `npm run check`        | TypeScript + Astro diagnostics (`astro check`)                       |
+| `npm run lint`         | ESLint (`npm run lint:fix` to auto-fix)                              |
+| `npm run format`       | Format all files with Prettier (`format:check` only checks)          |
+| `npm test`             | Unit + component tests (Vitest)                                      |
+| `npm run test:watch`   | Tests in watch mode                                                  |
+| `npm run test:db`      | Database tests (each uses a fresh temporary local database)          |
+| `npm run test:build`   | Checks the generated output in `dist/` (run after `build`)           |
+| `npm run test:runtime` | Starts `preview` and checks real HTTP responses (run after `build`)  |
+| `npm run cf-typegen`   | Regenerate Worker types after changing `wrangler.jsonc`              |
+| `npm run verify`       | Everything above in order — must pass before any work is called done |
+
+Local database commands (`db:reset:local`, `db:migrate:local`, `db:inspect:local`,
+`db:verify:local`, `db:query:local`, …) are listed in [`docs/DATABASE.md`](docs/DATABASE.md). They
+all work on the local database only.
 
 ## Troubleshooting
 
@@ -84,8 +105,13 @@ URLs have no trailing slash; `/he/` returns 404 by design.
 - **Port 4321 already in use:** `npm run dev -- --port 4322`.
 - **`format:check` fails on every file:** line endings were converted to CRLF. The repo's
   `.gitattributes` enforces LF; run `npm run format` and avoid editors that force CRLF.
-- **Astro telemetry:** Astro sends anonymous usage data by default. To opt out on this machine:
-  `npx astro telemetry disable`.
+- **Telemetry:** Astro and wrangler send anonymous usage data by default. To opt out on this
+  machine: `npx astro telemetry disable` and `npx wrangler telemetry disable`.
+- **`db:reset:local` cannot delete the database / "resource busy":** stop `npm run dev` and
+  `npm run preview` first.
+- **A dev or preview server keeps running after you close it** (port still in use): find the
+  `node` process and stop it together with its `workerd` children:
+  `taskkill /PID <pid> /T /F`.
 
 ## Recovery
 
@@ -98,6 +124,9 @@ npm ci
 Remove-Item -Recurse -Force dist, .astro -ErrorAction SilentlyContinue
 npm run build
 
+# Broken or outdated local database (fake data only — safe to recreate)
+npm run db:reset:local
+
 # Discard uncommitted changes to a file / see recent history
 git restore <file>
 git log --oneline -10
@@ -108,5 +137,6 @@ continuing.
 
 ## Not part of this stage
 
-No database, authentication, CMS, Cloudflare resources, deployment, DNS changes, or Wix
-connection exist yet. See `docs/TASKS.md` for the roadmap.
+No authentication, CMS editing, admin area, media storage, Cloudflare account resources,
+deployment, DNS changes, or Wix connection exist yet. The database exists only locally. See
+`docs/TASKS.md` for the roadmap.

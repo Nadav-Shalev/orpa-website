@@ -16,8 +16,15 @@ coverage/
 .dev.vars.*
 !.dev.vars.example
 
-# Cloudflare / Wrangler local state (future)
+# Cloudflare / Wrangler local state (local D1 database, caches) — never commit
 .wrangler/
+
+# Any stray local database files (belt and braces; local D1 lives in .wrangler/)
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.db
+*.db-*
 
 # Logs
 *.log
