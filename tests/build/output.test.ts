@@ -1,4 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { locales } from '../../src/i18n/config';
@@ -90,5 +92,48 @@ describe('generated Worker configuration (dist/server/wrangler.json)', () => {
   it('contains no real database ID', () => {
     const [database] = config.d1_databases as Record<string, unknown>[];
     expect(database?.database_id).toBeUndefined();
+  });
+
+  it('declares the authentication secrets without any values', () => {
+    expect(config.secrets).toEqual({ required: ['BETTER_AUTH_SECRET', 'BETTER_AUTH_URL'] });
+    expect(JSON.stringify(config.vars ?? {})).not.toMatch(/BETTER_AUTH/);
+    expect(config.compatibility_flags).toContain('nodejs_compat_do_not_populate_process_env');
+  });
+});
+
+describe('authentication data stays out of public assets (dist/client)', () => {
+  const clientDir = fileURLToPath(client);
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else files.push(path);
+    }
+  };
+  walk(clientDir);
+  const names = files.map((file) => file.slice(clientDir.length).replace(/\\/g, '/'));
+
+  it('has no prerendered admin pages (they render on demand behind the middleware)', () => {
+    expect(names.filter((name) => /(^|\/)admin/.test(name))).toEqual([]);
+  });
+
+  it('contains no environment files or local databases', () => {
+    expect(names.filter((name) => /\.dev\.vars|\.env|\.sqlite|wrangler\.json/.test(name))).toEqual(
+      [],
+    );
+    const ignored = read('.assetsignore').split(/\r?\n/);
+    expect(ignored).toContain('.dev.vars');
+    expect(ignored).toContain('wrangler.json');
+  });
+
+  it('ships no server-side authentication code or secret names to the browser', () => {
+    const scripts = files.filter((file) => /\.(m?js)$/.test(file));
+    expect(scripts.length).toBeGreaterThan(0);
+    for (const file of scripts) {
+      const source = readFileSync(file, 'utf8');
+      expect(source, file).not.toMatch(/BETTER_AUTH_SECRET|better-auth|symmetricEncrypt|scrypt/);
+      expect(source, file).not.toMatch(/auth_sessions|auth_two_factors|hashPassword/);
+    }
   });
 });

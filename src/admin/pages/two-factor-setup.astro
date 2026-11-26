@@ -1,0 +1,32 @@
+---
+// /admin/2fa/setup — mandatory TOTP enrollment. Injected route, on demand. The middleware lets
+// only a password-verified user without a completed enrollment reach this page.
+import SignOutButton from '@/components/react/admin/SignOutButton';
+import TwoFactorEnrollment from '@/components/react/admin/TwoFactorEnrollment';
+import type { Locale } from '@/i18n/config';
+import { getAdminLabels, getTranslator } from '@/i18n/utils';
+import AdminLayout from '@/layouts/AdminLayout.astro';
+
+export const prerender = false;
+
+const locale: Locale = 'he';
+const t = getTranslator(locale);
+const labels = getAdminLabels(locale);
+const auth = Astro.locals.auth;
+const email = auth?.kind === 'enrollment_required' ? auth.user.email : null;
+---
+
+<AdminLayout locale={locale} title={t('admin.setup.title')}>
+  <SignOutButton slot="actions" client:load labels={labels} />
+  <section class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+    <h1 class="mb-3 text-start text-2xl font-bold">{t('admin.setup.title')}</h1>
+    <p class="mb-2 text-start text-slate-700">{t('admin.setup.intro')}</p>
+    {email && (
+      <p class="mb-2 text-start text-sm text-slate-700">
+        {t('admin.setup.account')} <span dir="ltr">{email}</span>
+      </p>
+    )}
+    <p class="mb-6 text-start text-sm text-slate-600">{t('admin.setup.restartNote')}</p>
+    <TwoFactorEnrollment client:load labels={labels} />
+  </section>
+</AdminLayout>

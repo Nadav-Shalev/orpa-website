@@ -4,8 +4,14 @@ import { queryAll } from '@/server/db/query';
 
 import { createTestDatabase, type TestDatabase } from './helpers';
 
+// 0001 (content) + 0002 (users and authentication, ORPA-003).
 const tables = [
   'audit_events',
+  'auth_accounts',
+  'auth_rate_limits',
+  'auth_sessions',
+  'auth_two_factors',
+  'auth_verifications',
   'categories',
   'content_revisions',
   'document_categories',
@@ -13,6 +19,7 @@ const tables = [
   'documents',
   'media_assets',
   'site_settings',
+  'users',
 ];
 
 let t: TestDatabase;
@@ -26,9 +33,15 @@ afterAll(async () => {
 });
 
 describe('migrations on a fresh local database', () => {
-  it('records the applied migration', async () => {
-    const rows = await queryAll<{ name: string }>(t.db, 'SELECT name FROM d1_migrations');
-    expect(rows.map((row) => row.name)).toEqual(['0001_initial_schema.sql']);
+  it('records the applied migrations, in order', async () => {
+    const rows = await queryAll<{ name: string }>(
+      t.db,
+      'SELECT name FROM d1_migrations ORDER BY id',
+    );
+    expect(rows.map((row) => row.name)).toEqual([
+      '0001_initial_schema.sql',
+      '0002_auth_foundation.sql',
+    ]);
   });
 
   it('is a no-op when applied again', () => {
@@ -61,6 +74,9 @@ describe('migrations on a fresh local database', () => {
     expect(rows).toEqual([
       { type: 'index', name: 'audit_events_entity_idx' },
       { type: 'index', name: 'audit_events_occurred_idx' },
+      { type: 'index', name: 'auth_accounts_user_idx' },
+      { type: 'index', name: 'auth_sessions_user_idx' },
+      { type: 'index', name: 'auth_verifications_identifier_idx' },
       { type: 'index', name: 'content_revisions_locale_type_created_idx' },
       { type: 'index', name: 'document_categories_category_idx' },
       { type: 'index', name: 'document_locales_locale_published_idx' },
@@ -82,7 +98,8 @@ describe('migrations on a fresh local database', () => {
       const keys = await queryAll<{ on_delete: string }>(t.db, `PRAGMA foreign_key_list(${table})`);
       actions.push(...keys.map((key) => key.on_delete));
     }
-    expect(actions.length).toBeGreaterThanOrEqual(9);
+    // 0001: at least 9 keys; 0002: sessions, accounts, two-factor → users.
+    expect(actions.length).toBeGreaterThanOrEqual(12);
     expect(new Set(actions)).toEqual(new Set(['RESTRICT']));
   });
 

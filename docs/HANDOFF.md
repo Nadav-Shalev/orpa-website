@@ -1,7 +1,7 @@
 # HANDOFF.md — Project State & Continuity
 
 > Main source of truth for the current project state. **Last updated: 2026-11-26**, at the end of
-> ORPA-002. If anything here disagrees with the repository, trust the repository and fix this file.
+> ORPA-003. If anything here disagrees with the repository, trust the repository and fix this file.
 
 ---
 
@@ -59,9 +59,14 @@
 | vitest                          | 5.1.1                            | tests                                                  |
 | @types/react / @types/react-dom | 19.3.0                           | React types                                            |
 | @types/node                     | 24.19.2                          | Node types for configs, scripts, and tests             |
+| better-auth                     | 1.7.26 (**exact**)               | authentication (ORPA-003): sessions, scrypt, TOTP 2FA  |
+| kysely (via better-auth)        | 0.29.9                           | Better Auth's own query builder + bundled D1 dialect   |
+| uqr                             | 0.1.3                            | local QR code matrix for TOTP enrollment (zero deps)   |
+| happy-dom (dev)                 | 21.0.4                           | DOM for interactive island tests (Vitest environment)  |
 
 All dependencies were installed with a 7-day release cooldown (`npm install --before=…`; ORPA-002
-used `--before=2026-11-19`). `npm audit`: 0 vulnerabilities (2026-11-26). `npm ls` labels the
+and ORPA-003 used `--before=2026-11-19`). `npm audit`: 0 vulnerabilities (2026-11-26). `npm ls`
+labels the
 optional WASM fallbacks `@img/sharp-wasm32` and `@napi-rs/wasm-runtime` as "extraneous"; both are
 `optional: true` in the lockfile and harmless.
 
@@ -73,17 +78,33 @@ CLI (migrations) and the dev/preview runtime use the same local database engine 
 `wrangler` to whatever its vite plugin pins. No `@cloudflare/workers-types`: `wrangler types`
 generates the runtime types.
 
+**ORPA-003 dependency justifications:**
+
+- **`better-auth` 1.7.26, pinned exactly** — owner-selected authentication library (no custom
+  authentication or cryptography). Supports D1 natively, email/password with scrypt, TOTP with
+  recovery codes. The database schema (migration 0002) depends on its version: upgrade only
+  together with the drift test (`tests/db/auth-schema.test.ts`) and, if needed, a new migration.
+- **`uqr`** — the enrollment QR code must be rendered locally (the provisioning URI contains the
+  TOTP secret, so no external QR service). Zero dependencies, ~80 KB unpacked; only its `encode()`
+  matrix is used and drawn as SVG by `QrCode.tsx`. The platform has no QR encoder.
+- **`happy-dom` (dev only)** — interactive tests of the admin islands (loading states, duplicate
+  submissions, failures, enrollment steps) need a DOM; it is Vitest's own supported environment.
+  Tests use `react-dom/client` + `act` directly, so no testing-library packages were added.
+
 ### Important configuration decisions
 
 - `site: 'https://orpadolev.com'` (absolute canonical/hreflang URLs only).
 - `trailingSlash: 'never'` + `build.format: 'file'` → `dist/client/he.html`,
   `dist/client/en/about.html`; URLs `/he`, `/en/about`.
-- **Cloudflare adapter** (`astro.config.ts`): default static output — every page is
-  **prerendered**; only routes exporting `prerender = false` (currently `src/pages/api/health.ts`)
-  run in the Worker. `imageService: 'passthrough'` (no Images binding; image strategy is ORPA-005)
-  and `session: false` (no SESSION KV binding; Better Auth will keep sessions in D1). Both avoid
-  bindings that a future deploy would auto-provision. The adapter is **skipped when
-  `process.env.VITEST` is set** (see decision 11).
+- **Cloudflare adapter** (`astro.config.ts`): default static output — every public page is
+  **prerendered**; only on-demand routes run in the Worker: `/api/health`, `/api/auth/*`,
+  `/api/admin/access-check`, and the injected `/admin*` pages (ORPA-003). `imageService:
+'passthrough'` (no Images binding; image strategy is ORPA-005) and `session: false` (no SESSION
+  KV binding; Better Auth keeps sessions in D1). Both avoid bindings that a future deploy would
+  auto-provision. The adapter is **skipped when `process.env.VITEST` is set** (see decision 11).
+  `persistState: { path }` is set only when `ORPA_D1_PERSIST_DIR` is set (runtime test harness).
+- **Middleware** (`src/middleware.ts`): skips prerendered pages; every on-demand route goes
+  through the auth guard (decision 18).
 - **Root redirect:** Astro `redirects: { '/': { status: 302, destination: '/he' } }` → emitted by
   the adapter into `dist/client/_redirects` (`/ /he 302`).
 - **Trailing-slash redirects:** integration `src/integrations/trailing-slash-redirects.ts`
@@ -91,10 +112,14 @@ generates the runtime types.
 - **`wrangler.jsonc`:** `name: orpa-dolev-website`, `compatibility_date: 2026-11-16` (the
   installed workerd's date), D1 binding `DB` (`database_name: orpa-dolev`, `migrations_dir:
 migrations`), **no `database_id`** (not needed locally; verified). The adapter adds `main` and
-  the `ASSETS` binding itself. No `compatibility_flags` were needed (build and runtime work
-  without `nodejs_compat`).
+  the `ASSETS` binding itself. Node.js compatibility (needed by Better Auth) is **on by default**
+  for this compatibility date. `compatibility_flags: ["nodejs_compat_do_not_populate_process_env"]`
+  keeps secrets out of `process.env` (decision 21). `secrets.required: ["BETTER_AUTH_SECRET",
+"BETTER_AUTH_URL"]` declares the auth settings (no values in the file).
 - **Types:** `worker-configuration.d.ts` (committed, ~630 KB, generated by `npm run cf-typegen`)
-  declares `Env { DB: D1Database }`, the workerd runtime types, and `cloudflare:workers`.
+  declares `Env { DB: D1Database; BETTER_AUTH_SECRET: string; BETTER_AUTH_URL: string }`, the
+  workerd runtime types, and `cloudflare:workers`. Secret names come from `secrets.required`, so
+  the generated file is identical with or without a local `.dev.vars`.
   `npm run cf-typegen:check` (part of `verify`) fails if it is stale. No DOM type conflicts
   (`astro check` clean).
 - i18n: `locales ['he','en']`, `defaultLocale 'he'`, `prefixDefaultLocale: true`,
@@ -105,14 +130,25 @@ migrations`), **no `database_id`** (not needed locally; verified). The adapter a
 
 ### Planned services (not implemented)
 
-R2 (ORPA-004), Better Auth (ORPA-003, compatibility with Workers + D1 to be verified), Tiptap
-(ORPA-004/006), email delivery provider (ORPA-007), translation API (ORPA-004).
+R2 (ORPA-004), Tiptap (ORPA-004/006), email delivery provider (ORPA-007), translation API
+(ORPA-004). (Better Auth is implemented — ORPA-003.)
 
 ## Current Development State
 
-- **Current task:** ORPA-002 — Cloudflare Runtime & Database Foundation.
-- **Status:** **Completed** — all acceptance criteria verified on 2026-11-26 (see Verification
-  & Quality and `docs/TASKS.md`). Awaiting owner review. ORPA-003 not started.
+- **Current task:** ORPA-003 — Authentication & Authorization (approved by the owner on
+  2026-11-26 with adjustments — see "Authentication (ORPA-003)" below).
+- **Status:** **Completed** — implementation and automated verification done on 2026-11-26
+  (see "Authentication (ORPA-003)" and Verification & Quality). Awaiting owner review, including
+  the **manual browser checks** listed under Authentication → Manual checks (no browser was
+  available to the agent). Baseline `npm run verify` on `1dfd62a` passed before any change.
+- **Implemented in ORPA-003:** Better Auth (email + password, mandatory TOTP, one-time recovery
+  codes) on Workers + D1; migration `0002_auth_foundation.sql`; per-session assurance; allowlisting
+  auth wrapper with origin checks, exact-key JSON bodies, minimal responses, and an atomic HMAC-keyed
+  D1 rate limiter; deny-by-default middleware guard; roles `admin`/`editor` with a permission map;
+  admin-only access-check endpoint; local-only account CLI; minimal Hebrew admin UI (sign-in, TOTP
+  challenge / recovery code, enrollment with local QR and recovery codes, landing, sign-out);
+  `docs/FRONTEND_GUIDELINES.md`; unit, component, D1, runtime, and build-output tests.
+- **ORPA-002:** Completed on 2026-11-26 (see Verification & Quality and `docs/TASKS.md`).
 - **ORPA-001:** Completed and **accepted by the owner** on 2026-11-26 (owner's manual browser
   test: the React demo button and language switching work).
 - **Owner adjustments applied in ORPA-002:** (1) trailing-slash 301s for public page URLs only —
@@ -125,10 +161,11 @@ R2 (ORPA-004), Better Auth (ORPA-003, compatibility with Workers + D1 to be veri
   server-only data-access layer (`src/server/db/`); `GET /api/health`; root 302 redirect;
   locale-scoped trailing-slash 301 rules; ESLint guard keeping server code out of React
   components; unit, D1 integration, build-output, and runtime (preview) test suites.
-- **Functional:** `npm run dev` and `npm run preview` on workerd with local D1; build; all
+- **Functional:** `npm run dev` and `npm run preview` on workerd with local D1 (admin sign-in
+  needs a filled `.dev.vars` and an account from `npm run auth:accounts:local`); build; all
   quality commands; local DB scripts.
-- **Not implemented (by design):** document create/edit/publish APIs, auth, admin, R2, remote
-  Cloudflare resources, deployment.
+- **Not implemented (by design):** content create/edit/publish APIs, admin dashboard, user
+  management UI, password reset by email, R2, remote Cloudflare resources, deployment.
 
 ## Architecture & Codebase
 
@@ -142,43 +179,59 @@ ORPA/
 ├── docs/
 │   ├── HANDOFF.md               # this file — project state
 │   ├── TASKS.md                 # roadmap + checklists
-│   └── DATABASE.md              # D1 schema, conventions, lifecycle, local DB commands
+│   ├── DATABASE.md              # D1 schema, conventions, lifecycle, local DB commands
+│   └── FRONTEND_GUIDELINES.md   # frontend engineering standards (read before frontend work)
 ├── astro.config.ts              # site, i18n, URLs, Cloudflare adapter, redirects, integrations
-├── wrangler.jsonc               # Worker config: name, compat date, D1 binding DB (local only)
+├── wrangler.jsonc               # Worker config: compat date/flags, D1 binding DB, auth secrets
 ├── worker-configuration.d.ts    # generated by `npm run cf-typegen` (do not edit)
 ├── migrations/
-│   └── 0001_initial_schema.sql  # schema v1 (append-only migrations)
+│   ├── 0001_initial_schema.sql  # schema v1 (append-only migrations)
+│   └── 0002_auth_foundation.sql # users + Better Auth tables (ORPA-003)
 ├── db/
-│   ├── seed/development.sql     # development-only fake dataset
+│   ├── seed/development.sql     # development-only fake dataset (no accounts)
 │   └── queries/                 # inspect.sql, verify.sql (used by npm db:* scripts)
 ├── scripts/db-reset-local.mjs   # recreate the local D1 database (migrations + seed)
+├── scripts/auth-accounts-local.mjs  # local-only account CLI (create, set-password, reset-two-factor)
 ├── tsconfig.json / eslint.config.js / .prettierrc.json / .prettierignore
 ├── vitest.config.ts             # unit + component tests (Astro Vite config, adapter skipped)
 ├── vitest.db.config.ts          # D1 integration tests (wrangler + Miniflare, temp databases)
 ├── vitest.build.config.ts       # build-output tests (reads dist/)
 ├── vitest.runtime.config.ts     # runtime tests against `astro preview` (workerd)
-├── .env.example / .dev.vars.example   # variable names only (none needed yet)
+├── .env.example / .dev.vars.example   # variable names only (BETTER_AUTH_SECRET, BETTER_AUTH_URL)
 ├── .gitignore / .gitattributes / .editorconfig / .node-version
 ├── public/favicon.svg
 ├── src/
+│   ├── middleware.ts            # auth guard for every on-demand route (deny by default)
+│   ├── env.d.ts                 # App.Locals.auth typing
 │   ├── i18n/                    # config.ts (locales — single source), ui.ts, utils.ts
-│   ├── integrations/trailing-slash-redirects.ts   # build-time _redirects rules
-│   ├── layouts/BaseLayout.astro
+│   ├── integrations/
+│   │   ├── trailing-slash-redirects.ts   # build-time _redirects rules
+│   │   └── admin-routes.ts      # injects the on-demand /admin* pages (outside locale routing)
+│   ├── admin/pages/             # /admin, /admin/login, /admin/2fa, /admin/2fa/setup (injected)
+│   ├── layouts/                 # BaseLayout.astro (public), AdminLayout.astro (admin)
+│   ├── lib/admin-auth.ts        # browser ↔ server auth contract (paths, error codes, guards)
 │   ├── components/ui/           # SiteHeader, LanguageSwitcher, SiteFooter
 │   ├── components/react/        # ReactIslandDemo.tsx (placeholder; remove in ORPA-005)
+│   │   └── admin/               # LoginForm, TwoFactorChallenge, TwoFactorEnrollment, QrCode,
+│   │                            # SignOutButton, auth-api.ts, use-auth-request.ts, shared.tsx
 │   ├── pages/
 │   │   ├── [locale]/index.astro, [locale]/about.astro   # prerendered
-│   │   └── api/health.ts        # GET /api/health (on-demand, Worker + D1)
+│   │   └── api/health.ts, api/auth/[...all].ts, api/admin/access-check.ts   # on-demand
 │   ├── server/                  # server-only (see src/server/README.md)
 │   │   ├── db/client.ts, query.ts, json.ts, schema.ts, documents.ts
+│   │   ├── auth/                # config, roles, schema, auth, session, access, guard, handler,
+│   │   │                        # limiter, access-check, provisioning
 │   │   └── health.ts
 │   └── styles/global.css
 └── tests/
-    ├── unit/                    # i18n, db client/JSON helpers, health handler, redirect rules
-    ├── components/              # BaseLayout (Container API), ReactIslandDemo
-    ├── db/                      # helpers + migrations, constraints, revisions, translations, data-access
-    ├── build/output.test.ts     # dist/client HTML, _redirects, dist/server/wrangler.json
-    └── runtime/                 # global-setup (starts astro preview) + preview.test.ts
+    ├── support/totp.ts          # test-only RFC 6238 authenticator
+    ├── unit/                    # i18n, db helpers, health, redirects, auth roles/config/access/handler
+    ├── components/              # BaseLayout, AdminLayout (Container API), ReactIslandDemo,
+    │                            # admin/* islands (happy-dom)
+    ├── db/                      # ORPA-002 suites + auth-schema, auth-flows, auth-security,
+    │                            # auth-provisioning (Better Auth against real temp D1)
+    ├── build/output.test.ts     # dist/client HTML, _redirects, Worker config, no secrets in client
+    └── runtime/                 # global-setup (temp D1 + accounts + astro preview), preview + auth
 ```
 
 Build output: `dist/client/` (static pages, `_astro/`, `_redirects`, `_headers`,
@@ -196,6 +249,12 @@ Build output: `dist/client/` (static pages, `_astro/`, `_redirects`, `_headers`,
 - **Redirects:** `/` and trailing-slash page URLs are answered by the asset layer from
   `_redirects` (no Worker invocation). Anything that reaches the Worker with a trailing slash is
   normalized by Astro core (301 GET / 308 other methods).
+- **Auth API:** `POST /api/auth/<endpoint>` → `[...all].ts` → `handleAuthRequest(request, env)`
+  (allowlist → origin → JSON body → rate limit → session state → rebuilt request to Better Auth →
+  minimal response). See "Authentication (ORPA-003)".
+- **Admin pages / admin API:** request → Worker → `src/middleware.ts` → `guardRequest` resolves the
+  session from D1 (`locals.auth`) and allows, redirects (302), or denies (401/403) → page or route,
+  which checks permissions with `authorize()`.
 
 ### Decisions and rationale
 
@@ -238,18 +297,48 @@ Build output: `dist/client/` (static pages, `_astro/`, `_redirects`, `_headers`,
     `src/components/react/**`.
 15. **`worker-configuration.d.ts` is committed** (types available right after clone; staleness
     caught by `cf-typegen:check` in `verify`).
+16. **Better Auth 1.7.26 with native D1** (ORPA-003). No ORM was added: Better Auth detects the D1
+    binding and uses its own bundled Kysely D1 dialect. Pinned exactly; upgrades go through the
+    schema drift test.
+17. **Auth tables in snake_case** (`users`, `auth_*`), mapped through Better Auth's
+    `modelName`/`fields` options in one module (`src/server/auth/schema.ts`), STRICT, ISO-text
+    timestamps, `ON DELETE RESTRICT` (project convention; users are never hard-deleted). The 0001
+    actor columns stay **soft references** to `users.id` (no foreign keys), so audit history
+    survives account changes.
+18. **Deny-by-default middleware guard** classifies on-demand routes by Astro's route pattern:
+    public (`/api/health`, `/api/auth/[...all]`, error pages), sign-in pages, the enrollment page,
+    and **everything else protected** (full session required). Admin API routes additionally
+    check a permission with `authorize()`; the role is always read from D1.
+19. **Per-session assurance.** Better Auth does not record whether a session passed the second
+    factor, so `auth_sessions.assurance` is set by a database hook: `two_factor` only for sessions
+    created by `verify-totp` / `verify-backup-code`, otherwise `password` (15-minute lifetime,
+    enrollment only). Admin access requires `two_factor` + completed enrollment + a valid role.
+20. **Allowlisting auth wrapper** (`src/server/auth/handler.ts`) instead of exposing Better Auth's
+    handler: 5 endpoints, each only in the right session state; exact-key JSON bodies (no
+    `trustDevice`, `rememberMe`, `callbackURL`); strict `Origin`; rebuilt request; responses
+    without tokens or user records; atomic HMAC-keyed D1 rate limits (Better Auth's limiter is off).
+21. **Secrets only via the `env` binding** (`nodejs_compat_do_not_populate_process_env`), declared
+    in `secrets.required` (deterministic types; no values in the repository).
+22. **Admin pages are injected routes** (`src/integrations/admin-routes.ts`): with
+    `prefixDefaultLocale: true`, Astro would answer 404 for an unprefixed on-demand page in
+    `src/pages/admin/`. Admin UI language is passed explicitly (`locale: 'he'`).
+23. **Local-only account provisioning** (`npm run auth:accounts:local`); no HTTP endpoint creates
+    accounts. `src/server/auth/provisioning.ts` stays Node-loadable (type stripping): runtime
+    imports only `better-auth/crypto` and `./roles.ts` (ESLint-enforced).
 
 ### URL behaviour by environment (verified 2026-11-26 unless noted)
 
-| Request               | `astro dev`       | `astro preview` (workerd, same asset layer as production) | Production (Cloudflare)          |
-| --------------------- | ----------------- | --------------------------------------------------------- | -------------------------------- |
-| `/`                   | **301** → `/he` ¹ | **302** → `/he` (`_redirects`)                            | 302 expected (same `_redirects`) |
-| `/he/`, `/en/about/`  | **404** ²         | **301** → slashless (query string kept)                   | 301 expected                     |
-| `/he/a/b/c/d/` (deep) | 404               | 301 via Astro core in the Worker (no such page)           | expected same                    |
-| `/he.html`            | 404               | 307 → `/he` (Cloudflare `html_handling`)                  | expected same                    |
-| `/api/health/` GET    | 404               | 301 → `/api/health` (**Astro core**, not our rules)       | expected same                    |
-| `/api/health/` POST   | —                 | **308** → `/api/health` (Astro core; keeps method/body)   | expected same                    |
-| `/api/health` POST    | —                 | 404 (no POST handler; read-only endpoint)                 | expected same                    |
+| Request               | `astro dev`          | `astro preview` (workerd, same asset layer as production) | Production (Cloudflare)          |
+| --------------------- | -------------------- | --------------------------------------------------------- | -------------------------------- |
+| `/`                   | **301** → `/he` ¹    | **302** → `/he` (`_redirects`)                            | 302 expected (same `_redirects`) |
+| `/he/`, `/en/about/`  | **404** ²            | **301** → slashless (query string kept)                   | 301 expected                     |
+| `/he/a/b/c/d/` (deep) | 404                  | 301 via Astro core in the Worker (no such page)           | expected same                    |
+| `/he.html`            | 404                  | 307 → `/he` (Cloudflare `html_handling`)                  | expected same                    |
+| `/api/health/` GET    | 404                  | 301 → `/api/health` (**Astro core**, not our rules)       | expected same                    |
+| `/api/health/` POST   | —                    | **308** → `/api/health` (Astro core; keeps method/body)   | expected same                    |
+| `/api/health` POST    | —                    | 404 (no POST handler; read-only endpoint)                 | expected same                    |
+| `/admin` (anonymous)  | 302 → `/admin/login` | 302 → `/admin/login` (middleware)                         | expected same                    |
+| `/admin/`             | —                    | 301 → `/admin` (Astro core)                               | expected same                    |
 
 ¹ Astro dev answers config redirects with 301 unless the destination is itself a route key; `/he`
 is produced by the dynamic `[locale]` route, so dev ignores `status: 302`
@@ -278,6 +367,250 @@ adapter's experimental dev flag). Production is **unverified** — nothing is de
   `node` + `workerd` running. Kill the tree: `taskkill /PID <node pid> /T /F`. The runtime test
   harness does this itself.
 
+## Authentication (ORPA-003)
+
+Better Auth 1.7.26 (email + password, two-factor plugin) on Workers + D1, wrapped by our own
+allowlisting handler and a deny-by-default guard. All code is server-side in `src/server/auth/`
+except the islands and the shared contract (`src/lib/admin-auth.ts`).
+
+### Sign-in flow
+
+1. **`/admin/login`** → `POST /api/auth/sign-in/email {email, password}`.
+   - Wrong credentials (unknown email or wrong password): identical `401 invalid_credentials`.
+   - Account **not enrolled yet** → a **password-level** session (15 minutes, `assurance =
+'password'`) and `{next: "/admin/2fa/setup"}`. It allows only the enrollment page and the
+     `enable` / `verify-totp` endpoints; every admin page or API is denied.
+   - Account **enrolled** → **no session**; Better Auth sets a signed `two_factor` challenge
+     cookie (10 minutes) and we answer `{next: "/admin/2fa"}`.
+2. **`/admin/2fa`** → `verify-totp {code}` or `verify-backup-code {code}` → a new session with
+   `assurance = 'two_factor'`, **8 hours, fixed** (no refresh) → `/admin`.
+3. **Enrollment (`/admin/2fa/setup`)**: password → `two-factor/enable` (new secret + 10 recovery
+   codes, both stored encrypted, not active yet) → the island shows the QR code (rendered locally)
+   and manual key **and** the recovery codes; continuing requires ticking "I saved the recovery
+   codes" → code from the app → `verify-totp` activates TOTP, replaces the password-level session
+   with a `two_factor` one, deletes the user's other password-level sessions, and writes the
+   audit event `auth.two_factor_enroll` (one `db.batch`).
+4. **Sign-out** (`POST sign-out`) deletes the session row and expires the cookies.
+
+**Interrupted enrollment:** nothing is stored in the browser. Reloading `/admin/2fa/setup` (while
+the 15-minute password session lasts) or signing in again starts at step 1; `enable` replaces the
+unverified secret and recovery codes, so abandoned ones never work (tested). Admin access stays
+denied throughout. If everything else fails: `reset-two-factor` (CLI).
+
+### Roles and permissions (`src/server/auth/roles.ts`)
+
+| Permission            | editor | admin | Meaning                                |
+| --------------------- | ------ | ----- | -------------------------------------- |
+| `admin.access`        | ✓      | ✓     | enter the admin area                   |
+| `content.edit`        | ✓      | ✓     | pages and articles: drafts (future)    |
+| `content.publish`     | ✓      | ✓     | publish (future)                       |
+| `content.archive`     | ✓      | ✓     | archive / restore (future)             |
+| `media.manage`        | ✓      | ✓     | media library (future)                 |
+| `translations.review` | ✓      | ✓     | review / approve translations (future) |
+| `users.manage`        |        | ✓     | user access (future)                   |
+| `settings.manage`     |        | ✓     | administrative configuration (future)  |
+
+Everything except `admin.access` describes future endpoints (ORPA-004/006) and is provisional.
+**How future API routes use it:** the middleware already guarantees a fully authenticated session
+for every non-public on-demand route; the route then calls
+`authorize(Astro.locals.auth, 'content.publish')` (or follows `src/server/auth/access-check.ts`)
+and returns 401/403 when it fails. State-changing `/api/*` requests must be same-origin (checked
+by the guard). The only protected API today is `GET /api/admin/access-check` (`settings.manage`,
+returns `{"status":"ok"}`, no user data).
+
+### Security controls
+
+- **Passwords:** Better Auth scrypt (N=16384, r=16, p=1, 64-byte key, 16-byte salt) via
+  `node:crypto` in the Worker; 12–128 characters (enforced by Better Auth and by the CLI).
+- **Sessions:** D1-backed, no cookie cache (revocation is immediate), 8-hour fixed lifetime after
+  the second factor, 15 minutes for password-level sessions, deleted on sign-out.
+- **Cookies:** `HttpOnly`, `SameSite=Strict`, `Path=/`, host-only; `Secure` and the `__Secure-`
+  prefix whenever `BETTER_AUTH_URL` is https (tested). Never readable by scripts; tokens never
+  appear in response bodies.
+- **CSRF / origin:** our wrapper requires `Origin` = `BETTER_AUTH_URL` (and `Sec-Fetch-Site:
+same-origin` when sent) and `Content-Type: application/json`; Better Auth's own origin check is
+  enabled as a second layer; the guard applies the same origin rule to state-changing admin APIs.
+- **Rate limits** (D1, atomic UPSERT, per 15 minutes): sign-in 20 per IP and 10 per email
+  (unknown emails too); second factor 20 per IP; enrollment 10 per IP. Keys are HMAC-SHA-256 with
+  a key derived from `BETTER_AUTH_SECRET`. Plus Better Auth's two-factor limits: 5 attempts per
+  sign-in challenge, account lock for 1 hour after 5 consecutive failed codes.
+- **Client IP:** only `CF-Connecting-IP` (set by Cloudflare at the edge); `X-Forwarded-For` is
+  ignored.
+- **Anti-enumeration:** identical responses for unknown email / wrong password (Better Auth hashes
+  a dummy password for unknown emails); the per-email rate limit also applies to unknown emails.
+- **No public account creation:** sign-up is disabled in Better Auth _and_ not on the allowlist;
+  `role` is server-owned (`input: false`); there is no user-management endpoint.
+- **No 2FA bypass:** `trustDevice` is rejected and trust-device cookies are never forwarded;
+  `two-factor/disable` and `generate-backup-codes` are not exposed; re-enrollment after
+  completion is refused.
+- **Secrets:** `BETTER_AUTH_SECRET` signs cookies and encrypts TOTP secrets and recovery codes;
+  read only from the `env` binding; never logged (Better Auth's logger is reduced to level +
+  message; a test checks the whole flow's console output for passwords, emails, codes, secrets,
+  and tokens). Admin and auth responses: `Cache-Control: no-store`, `X-Robots-Tag: noindex`,
+  `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: same-origin`.
+- **Fail closed:** missing/short secret or invalid URL → 503 for auth and admin routes.
+
+### Local setup and account provisioning (local only)
+
+1. Create `.dev.vars` (git-ignored) from `.dev.vars.example`:
+   `BETTER_AUTH_SECRET` = 32+ random characters, e.g.
+   `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`, and
+   `BETTER_AUTH_URL=http://localhost:4321` (must match the URL you open).
+   (Created on this machine during ORPA-003 with a random secret; never committed.)
+2. `npm run db:migrate:local` (or `npm run db:reset:local`).
+3. Stop `npm run dev` / `preview`, then create the two accounts (password prompt is hidden):
+   - `npm run auth:accounts:local -- create --email <admin email> --name "<name>" --role admin`
+   - `npm run auth:accounts:local -- create --email <editor email> --name "Orpa Dolev" --role editor`
+     In Git Bash/mintty (no TTY): add `--password-stdin` and pipe the password.
+4. `npm run dev` → <http://localhost:4321/admin/login> → enroll an authenticator app → `/admin`.
+5. For `npm run preview`: run `npm run build` after creating/changing `.dev.vars` (the build copies
+   it to `dist/server/.dev.vars`, which preview reads).
+
+**Recovery:** lost authenticator → sign in with a recovery code. No codes left (or the secret
+rotated) → `npm run auth:accounts:local -- reset-two-factor --email <email>` (deletes the TOTP
+enrollment and all sessions; the next sign-in re-enrolls). Forgotten password →
+`npm run auth:accounts:local -- set-password --email <email>` (signs out everywhere). All three
+commands write `audit_events`.
+
+### Staging / production provisioning (documented, NOT implemented)
+
+- Secrets: `wrangler secret put BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`
+  (`https://orpadolev.com`, or the staging origin) — only with owner approval (ORPA-008). A
+  separate secret per environment. Rotating `BETTER_AUTH_SECRET` signs everyone out **and makes
+  every TOTP secret and recovery code unreadable** → every account must be reset and re-enrolled.
+- First administrator: generate the account rows locally (hash the password locally with the same
+  provisioning code, never send a plain password anywhere), review the SQL, run it once with
+  `wrangler d1 execute DB --remote --file=…` with owner approval, then delete the file. The
+  administrator enrolls TOTP at the first sign-in.
+- Editor (Orpa): created by the administrator — preferably a future invite flow in ORPA-006
+  (one-time, expiring link; mandatory TOTP enrollment at first sign-in; audit event) instead of
+  sharing a password.
+- No provisioning endpoint is to be exposed in any environment.
+
+### Security limitations and known risks
+
+- **Workers CPU (open decision):** ≈ 62 ms CPU per password hash locally vs the Workers Free 10 ms
+  limit → staging benchmark + Workers plan decision before production (Open Issues).
+- **TOTP codes are reusable within their window** (Better Auth 1.7.26 has no replay protection;
+  a code stays valid for up to ~90 s). Mitigated by the password requirement, rate limits, and
+  account lockout.
+- **Recovery codes are stored encrypted, not hashed** (Better Auth's default `encrypted` mode),
+  so anyone with both the database and `BETTER_AUTH_SECRET` could read unused codes.
+- **No interactive transactions:** Better Auth's own multi-step writes (e.g. enrollment:
+  activate TOTP, create session, delete old session) are not atomic on D1. A partial failure
+  leaves a state the user or the CLI can recover (retry enrollment / `reset-two-factor`). Our own
+  related writes use one `db.batch()` (atomic) or one statement.
+- **Per-email sign-in limit can be abused** to lock an account out for 15 minutes; accepted.
+- **Locally `CF-Connecting-IP` is not trustworthy** (Miniflare passes client values through); in
+  production Cloudflare sets it.
+- Better Auth's password check compares hashes with `===` (not constant time) — negligible risk
+  for scrypt outputs; noted.
+- No Content-Security-Policy beyond `frame-ancestors` yet (islands use inline scripts) — ORPA-008.
+- Rate-limit rows are not pruned (bounded by distinct IPs/emails); add cleanup if it grows.
+- The development seed contains no accounts; `db:reset:local` deletes local accounts too.
+
+### Manual checks (no browser available to the agent — owner to perform)
+
+HTTP-level flows were verified automatically on `astro dev` and `astro preview` (see
+Verification & Quality). Still to check by hand in a real browser, desktop (≥ 1280 px) and mobile
+(≈ 375 px), Hebrew RTL:
+
+1. `/admin/login`: layout, labels, keyboard-only use, visible focus, error message for a wrong
+   password, loading state on the button.
+2. First sign-in → `/admin/2fa/setup`: password step; QR code scans with a real authenticator app
+   (Google Authenticator / Microsoft Authenticator / 1Password); manual key works; recovery codes
+   readable and copyable; "continue" disabled until the checkbox is ticked; verification → `/admin`.
+3. Close the tab during setup, sign in again → setup restarts; the first QR code no longer works.
+4. Sign out → sign in → `/admin/2fa` with the app code; then with a recovery code; the used code is
+   rejected the next time.
+5. `/admin` shows the name and the role label; the sign-out button works.
+6. Screen reader spot check (NVDA): error alerts are announced; step headings receive focus.
+
+### Stack validation (planning, 2026-11-26 — before any auth code)
+
+Verified in the installed `node_modules` and in the published `better-auth@1.7.26` source:
+
+| Topic     | Finding                                                                                                                                                                                                                                              | Consequence                                                                              |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Version   | `better-auth` latest 1.7.28; with the 7-day release cooldown (`--before=2026-11-19`) → **1.7.26**. All heavy peers (ORMs, frameworks) are optional.                                                                                                  | Pinned **exactly** (the schema depends on the version).                                  |
+| D1        | `database: env.DB` is detected natively (`batch`/`exec`/`prepare`) and uses a bundled Kysely `D1SqliteDialect`; `transaction = false` (no interactive transactions).                                                                                 | No ORM added by us (Kysely is Better Auth's own dependency).                             |
+| Values    | sqlite mode writes `Date` with `toISOString()`, booleans as 1/0, JSON as text.                                                                                                                                                                       | Matches our UTC ISO-8601 text convention; STRICT tables work.                            |
+| Runtime   | `@better-auth/utils/password` maps the `workerd` export condition to `node:crypto` scrypt; AsyncLocalStorage comes from `node:async_hooks`.                                                                                                          | Needs Node.js compatibility — default-on for compat date ≥ 2026-08-04 (ours 2026-11-16). |
+| 2FA       | Sessions do not record whether 2FA was completed; enrollment `verify-totp` creates a new session but leaves other sessions alive; `trustDevice` sets a 30-day bypass cookie; TOTP secret and backup codes are stored encrypted with the auth secret. | We track per-session **assurance** ourselves and block `trustDevice`.                    |
+| Sign-in   | Unknown email and wrong password return the same 401 (`INVALID_EMAIL_OR_PASSWORD`), with a dummy hash for unknown emails; `disableSignUp` → 400 `EMAIL_PASSWORD_SIGN_UP_DISABLED`.                                                                   | Anti-enumeration built in.                                                               |
+| Routing   | With `prefixDefaultLocale: true`, Astro's i18n post-processor returns 404 for on-demand **pages** whose path lacks a locale prefix (`astro/dist/core/i18n/handler.js`) — except routes injected by an integration (`origin: external`).              | `/admin/*` pages are injected by an integration.                                         |
+| Secrets   | `wrangler types` infers secret names from `.dev.vars` unless `secrets.required` is declared; the build copies only declared secrets (not `vars`) into `dist/server/.dev.vars`; `astro preview` reads `dist/server/.dev.vars`.                        | Declare `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` in `secrets.required`.                |
+| Client IP | At the edge Cloudflare sets `CF-Connecting-IP` to the visitor's IP ([Cloudflare HTTP headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/)); locally Miniflare passes a client-sent value through.                        | Better Auth reads `cf-connecting-ip` only; tests use per-test fake IPs.                  |
+| Mode      | The built Worker runs in production mode (`NODE_ENV` replaced at build); Vitest sets `test`; Better Auth relaxes several defaults outside production.                                                                                                | Every security option is set explicitly.                                                 |
+
+### Owner decisions and adjustments (2026-11-26)
+
+- Admin sessions last **8 hours, fixed** (no sliding refresh); revocation is immediate (no cookie
+  cache).
+- **Workers CPU:** password hashing is a production compatibility risk until measured. Identify
+  the scrypt implementation in the Worker bundle, document parameters and timings, require a
+  staging benchmark (ORPA-008), never weaken parameters; if an incompatibility is proven, stop
+  and ask for an architectural decision.
+- **Recoverable enrollment:** interrupted TOTP enrollment can be restarted securely; no admin
+  access before verification; nothing in browser storage; recovery codes shown and confirmed
+  before the final verification step.
+- **No user-listing endpoint:** authorization is proven by a minimal admin-only endpoint that
+  exposes no user data.
+- **D1 transactions:** `db.batch()` executes its prepared statements as one atomic transaction;
+  only interactive transactions are unavailable. Related security-sensitive writes go in one batch
+  or one statement.
+- **Rate-limit keys** are HMAC-SHA-256 (keyed with a secret-derived key), never plain or
+  unkeyed hashes of emails or IPs.
+
+### Progress log
+
+- 2026-11-26 — Baseline verify passed; `docs/FRONTEND_GUIDELINES.md` created and required by
+  `AGENTS.md`; stack validation recorded.
+- 2026-11-26 — Installed with `npm install --before=2026-11-19`: `better-auth@1.7.26` (exact),
+  `uqr@0.1.3`, dev `happy-dom@21.0.4`; `npm audit`: 0 vulnerabilities.
+- 2026-11-26 — **Spikes passed** (draft migration on temporary databases only):
+  - **B (D1, Better Auth in Node):** `getMigrations` with the snake_case mapping → nothing to
+    create or add (it only warns "expected date but got TEXT": STRICT tables cannot declare a
+    `date` type; Better Auth writes ISO text). Identical 401 for unknown email / wrong password;
+    sign-up 400; the session hook sets `assurance` (`password` + 15 min before enrollment,
+    `two_factor` + 8 h after a verified second factor); re-`enable` before verification issues a
+    new secret; `enable` after enrollment → `TOTP_ALREADY_ENABLED`; `update-user` with `role` →
+    `FIELD_NOT_ALLOWED`; sign-out deletes the session row; cross-origin request with cookies →
+    `INVALID_ORIGIN` (also under NODE_ENV=test); secret and backup codes stored encrypted; the
+    custom logger drops the email that Better Auth passes with "User not found". Better Auth's
+    `verify-totp` enrollment response echoes the _old_ session token — irrelevant because our
+    wrapper never returns tokens.
+  - **A (workerd via `astro preview`):** build OK without extra compatibility flags (Node
+    compatibility is on by default for our compatibility date); the session hook (AsyncLocalStorage)
+    works; full flow sign-in → enroll → verify → `/admin` → sign-out works. Worker bundle 2.58 MiB
+    raw / **0.59 MiB gzip**. The bundle uses **`node:crypto` `scrypt`** (native, from
+    `@better-auth/utils/password`'s `workerd` export), not `@noble/hashes`.
+  - **CPU (owner adjustment 1):** scrypt N=16384, r=16, p=1, dkLen=64 (≈ 32 MiB memory) measured
+    **≈ 62 ms CPU per hash** locally (Node 24.22.3, Intel i7-1165G7; workerd uses the same
+    native implementation). Every sign-in attempt costs one hash (unknown emails hash a dummy
+    password). This is far above the **Workers Free 10 ms CPU limit** and well within the
+    **Workers Paid default (30 s)**. Not changed (parameters never weakened). **Required before
+    production:** a staging benchmark of sign-in CPU time (ORPA-008) and an owner decision on the
+    Workers plan — see Open Issues.
+  - **C (config):** `wrangler types --check` passes both with and without a root `.dev.vars`
+    (types come from `secrets.required`); the build copies both declared variables into
+    `dist/server/.dev.vars` only (`dist/client/.assetsignore` lists `.dev.vars`); preview reads
+    `dist/server/.dev.vars`; `ORPA_D1_PERSIST_DIR` reaches the adapter's `persistState`.
+  - **D (routing):** injected `/admin*` pages render on demand (no i18n 404); `/he`, `/en`,
+    `/api/health` unchanged; unknown paths still 404; `/admin/` → 301 `/admin` (Astro core);
+    the middleware skips prerendered pages.
+- 2026-11-26 — Added `compatibility_flags: ["nodejs_compat_do_not_populate_process_env"]`: with
+  Node compatibility on, workerd copied secrets into `process.env` and `wrangler types` declared
+  them on Node's `ProcessEnv` (which broke typing of the Node test harness). Secrets now reach code
+  only through `env`; the full preview flow was re-run successfully with the flag.
+- 2026-11-26 — Server layer, admin UI, CLI, and all test suites implemented; D1 test findings:
+  Better Auth 1.7.26 has **no TOTP replay protection** (documented under limitations); the
+  5-failure account lockout works; a 30-request concurrent burst lets exactly 20 sign-in attempts
+  through the per-IP limit. Manual smoke tests: `astro dev` (temp D1) full flow OK; `astro
+preview` covered by `test:runtime`. Local `.wrangler` database reset with both migrations;
+  `db:verify` clean.
+- **Next:** owner review (see Next Steps).
+
 ## Environment & Setup
 
 - **Requirements:** Windows 10/11, Node.js 24 LTS (≥ 24.16), npm 11, Git. No external services,
@@ -287,11 +620,17 @@ adapter's experimental dev flag). Production is **unverified** — nothing is de
   `.wrangler/state/v3/d1/`, git-ignored). Details and all `db:*` commands: `docs/DATABASE.md`.
 - **Run:** `npm run dev` → <http://localhost:4321> (workerd; `/api/health` uses local D1).
   `npm run build` then `npm run preview` for the production-like runtime.
+- **Admin sign-in locally:** fill `.dev.vars` and create accounts — see Authentication → Local
+  setup and account provisioning.
 - **Commands:** `npm run check`, `lint`, `format` / `format:check`, `test` (unit + component),
   `test:db`, `test:build` (after build), `test:runtime` (after build), `cf-typegen` /
-  `cf-typegen:check`, `verify` (everything, in order).
-- **Environment variables:** none required. Planned names: `.env.example` and
-  `.dev.vars.example` (Worker variables/secrets go in git-ignored `.dev.vars`).
+  `cf-typegen:check`, `verify` (everything, in order), `auth:accounts:local` (local accounts).
+- **Environment variables (Worker, git-ignored `.dev.vars`):** `BETTER_AUTH_SECRET` (≥ 32 random
+  characters) and `BETTER_AUTH_URL` (site origin, e.g. `http://localhost:4321`). Without them the
+  public site works and auth/admin routes answer 503. Names only in `.dev.vars.example`.
+  `ORPA_D1_PERSIST_DIR` is used only by the runtime test harness.
+- **Tests and `.dev.vars`:** `test:db` creates its own fake secrets; `test:runtime` temporarily
+  replaces `dist/server/.dev.vars` with test values and restores it afterwards.
 - **Windows notes:** quote the path (it contains spaces); if PowerShell blocks `npm.ps1`, use
   `npm.cmd`. Telemetry: Astro (`npx astro telemetry disable`), wrangler
   (`WRANGLER_SEND_METRICS=false` or `npx wrangler telemetry disable`).
@@ -303,6 +642,39 @@ adapter's experimental dev flag). Production is **unverified** — nothing is de
 - `C:\Users\nadav\Desktop\Orpa - website\profileImage.avif` — profile photo (future, ORPA-005)
 
 ## Verification & Quality
+
+### ORPA-003 results (2026-11-26, Windows 11, Node 24.22.3)
+
+| Command / check                                 | Result                                                                                                    |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Baseline `npm run verify` on `1dfd62a` (before) | Pass — exit 0 (52 / 97 / 18 / 14 tests)                                                                   |
+| `npm run format:check`                          | Pass                                                                                                      |
+| `npm run lint`                                  | Pass (0 problems)                                                                                         |
+| `npm run cf-typegen:check`                      | Pass — identical with and without a root `.dev.vars`                                                      |
+| `npm run check`                                 | Pass — 93 files, 0 errors / 0 warnings / 0 hints                                                          |
+| `npm test` (unit + component)                   | Pass — 17 files, **201/201** (52 existing + 149 new; islands run in happy-dom)                            |
+| `npm run test:db`                               | Pass — 9 files, **152/152** (97 existing + 55 new; Better Auth against real temporary D1; ~92 s)          |
+| `npm run build`                                 | Pass — 4 pages prerendered + Worker (0.59 MiB gzip); no admin page prerendered                            |
+| `npm run test:build`                            | Pass — **22/22** (18 existing + 4 new)                                                                    |
+| `npm run test:runtime` (astro preview, workerd) | Pass — 2 files, **27/27** (14 existing + 13 new auth E2E); temp D1; no leftover `workerd` processes       |
+| `npm run verify` (all of the above, in order)   | **Pass — exit 0**                                                                                         |
+| `npm run db:reset:local` + list/inspect/verify  | 2 migrations applied (23 + 10 statements) + seed; "No migrations to apply!"; `quick_check` ok, 0 rows     |
+| Manual `astro dev` smoke test (temp D1)         | `/he` 200, `/api/health` 200, `/admin` 302, sign-in → setup → enroll → `/admin` 200, editor 403, sign-out |
+| Manual `astro preview` spike (temp D1)          | Full flow incl. cross-origin 403, sign-up 404, generic 401, security headers, `/admin/` 301               |
+| Leak checks                                     | Secret scan clean (only public example TOTP keys in tests); `.dev.vars`, `dist/`, `.wrangler/` ignored    |
+| `npm audit`                                     | 0 vulnerabilities                                                                                         |
+| Browser (visual / keyboard / screen reader)     | **Not performed** — no browser available to the agent; see Authentication → Manual checks                 |
+
+- **Failed along the way (all fixed):** `astro check` flagged `dir` on an `<svg>` (removed) and
+  React 19.3's deprecated `FormEvent` (→ `SubmitEvent`); the generated `NodeJS.ProcessEnv` typing
+  broke the Node test harness (→ `nodejs_compat_do_not_populate_process_env`, decision 21); the
+  first full `verify` failed in `astro check` on four test typings (explicit types added; a
+  happy-dom helper used `append`, which collides with workerd's global `Element` type →
+  `appendChild`); the second failed in ORPA-002's `migrations.test.ts`, whose exact lists of
+  migrations/tables/indexes did not include migration 0002 (lists extended, exact equality kept;
+  the RESTRICT check now covers the auth tables).
+
+### ORPA-002 results
 
 ORPA-002 results, 2026-11-26, Windows 11, Node 24.22.3 (ORPA-001 results: `docs/TASKS.md`).
 
@@ -342,28 +714,44 @@ ORPA-002 results, 2026-11-26, Windows 11, Node 24.22.3 (ORPA-001 results: `docs/
 
 ## Recent Changes
 
-- **ORPA-002** (this task): see "Implemented in ORPA-002" above; ORPA-001's
-  `src/pages/index.astro` and `src/pages/api/.gitkeep` removed; build output moved to
-  `dist/client` + `dist/server`; `verify` extended.
+- **ORPA-003** (this task): see "Implemented in ORPA-003" above and "Authentication (ORPA-003)".
+  `verify` itself is unchanged — the new tests live in the existing suites (`npm test`,
+  `test:db`, `test:build`, `test:runtime`), whose harnesses were extended.
+- **ORPA-002:** see "Implemented in ORPA-002" above; build output in `dist/client` +
+  `dist/server`.
 - **Commits:** local `main` only, no remote, nothing pushed. ORPA-001: `bd410d0`
-  (`chore: ORPA-001 project foundation`). ORPA-002: one commit,
-  `feat: ORPA-002 cloudflare and database foundation` (run `git log --oneline` for its hash) —
-  also contains the ORPA-001 acceptance notes.
+  (`chore: ORPA-001 project foundation`). ORPA-002: `1dfd62a`
+  (`feat: ORPA-002 cloudflare and database foundation`). ORPA-003: one commit,
+  `feat: ORPA-003 authentication and authorization` (run `git log --oneline` for its hash).
 
 ## Open Issues & Blockers
 
 - **Blockers:** none.
 - **Decisions requiring owner input:**
+  - **Cloudflare Workers plan before production (ORPA-003 finding).** Password hashing (Better
+    Auth scrypt, N=16384/r=16/p=1) costs ≈ 62 ms CPU per sign-in attempt locally — above the
+    Workers Free 10 ms CPU limit, within Workers Paid (30 s default). Required in ORPA-008: a
+    staging benchmark of sign-in CPU time, then the owner chooses the plan (Workers Paid is the
+    expected answer). Weakening the hashing parameters is not an option (owner instruction).
   - Confirm URL policy (no trailing slash) against the current Wix URL list during ORPA-007.
   - Optional: API trailing slashes are normalized by Astro core (GET 301, other methods 308).
     If API slash variants should instead return 404, that needs custom handling (ORPA-003+).
+  - Choose the provisioning approach for the editor account in staging/production (recommended:
+    invite flow in ORPA-006; see Authentication → Staging / production provisioning).
 - **Resolved by the owner on 2026-11-26:** ORPA-001 accepted; ORPA-002 approved (local-only);
   root `/` → 302 `/he`; canonical URLs without trailing slash, slash variants → 301; the three
-  ORPA-002 plan adjustments.
+  ORPA-002 plan adjustments; ORPA-003 plan approved with adjustments (8-hour fixed sessions,
+  CPU-risk handling, recoverable enrollment, no user-listing endpoint, D1 batch wording, HMAC
+  rate-limit keys).
+- **Resolved in ORPA-003:** actor columns stay soft references to `users.id` (decision 17).
 - **Concerns / notes for later tasks:**
-  - Actor columns have no foreign keys. Adding them after Better Auth exists requires SQLite
-    table rebuilds (`ALTER TABLE` cannot add a foreign key) — decide in ORPA-003 whether actor IDs
-    stay soft references (recommended: keep them, audit trail must survive user deletion).
+  - Security limitations of the auth layer (TOTP replay window, encrypted-not-hashed recovery
+    codes, non-atomic Better Auth flows, no CSP yet): Authentication → Security limitations.
+  - Future admin APIs: rely on the middleware guard, call `authorize()` with a permission, keep
+    state-changing requests same-origin JSON; add new public routes to `access.ts` only on purpose.
+  - Admin UI is Hebrew only for now (`locale: 'he'` in `src/admin/pages/*`); English strings exist.
+  - Regenerating recovery codes from the UI is not built (`generate-backup-codes` is not exposed);
+    today: `reset-two-factor` + re-enrollment. Candidate for ORPA-006.
   - `GET /api/health` is public by design (constant query, no data). Keep it free of details.
   - Trailing-slash 301 rules cover prerendered pages up to 3 segments after the locale; deeper
     prerendered pages would get Cloudflare's 307 (extend `maxDepth` if ever needed).
@@ -376,14 +764,14 @@ ORPA-002 results, 2026-11-26, Windows 11, Node 24.22.3 (ORPA-001 results: `docs/
 
 ## Next Steps
 
-- **Immediate next action:** owner reviews ORPA-002.
-- **Remaining work in ORPA-002:** none.
-- **Next planned task:** ORPA-003 — Authentication & Authorization (**only after explicit
-  approval**). Before implementing: verify Better Auth's current version supports Cloudflare
-  Workers + D1 (Kysely D1 dialect or Drizzle adapter) and TOTP 2FA; check whether it needs the
-  `nodejs_compat` compatibility flag; let its own migrations live in `migrations/` as new
-  numbered files; decide whether `archived_by`/`created_by`/`actor_id` reference users (see
-  concerns); plan secrets (`BETTER_AUTH_SECRET`) in `.dev.vars` only.
+- **Immediate next action:** owner reviews ORPA-003 and performs the manual browser checks
+  (Authentication → Manual checks), including enrolling a real authenticator app.
+- **Remaining work in ORPA-003:** none in code; manual browser checks pending (owner).
+- **Next planned task:** ORPA-004 — Content Management Engine (**only after explicit approval**).
+  Its endpoints must use the ORPA-003 guard and `authorize()` with the permissions in
+  `src/server/auth/roles.ts`, and write `audit_events` with `actor_id = users.id`.
+- **Before production (ORPA-008):** Workers plan decision + sign-in CPU benchmark on staging;
+  production secrets; first-admin provisioning procedure (all with owner approval).
 
 ## Instructions for the Next Agent
 
@@ -391,12 +779,17 @@ ORPA-002 results, 2026-11-26, Windows 11, Node 24.22.3 (ORPA-001 results: `docs/
    `git log --oneline`.
 2. Run `npm ci` then `npm run verify`; it must exit 0 before you change anything. If it does not,
    record the failure here first. (`verify` starts and stops `astro preview` itself.)
-3. Do not start ORPA-003 (or any task) without explicit owner instruction.
+3. Do not start ORPA-004 (or any task) without explicit owner instruction. Read
+   `docs/FRONTEND_GUIDELINES.md` before any frontend work.
 4. **Do not change:** the locale list location (`src/i18n/config.ts`), the URL shape
    (`trailingSlash: 'never'` + `build.format: 'file'`), the redirect policy (302 root, 301
-   locale-scoped slash rules, none for `/api`), TypeScript 6.0.x pin, the exact wrangler pin
-   (see stack), LF line endings, the brand names, the accessibility baseline, or the commit
-   convention (no `Co-Authored-By`).
-5. Never create `src/fetch.ts`; never put non-route `.md` files under `src/pages/`.
+   locale-scoped slash rules, none for `/api`), TypeScript 6.0.x pin, the exact wrangler and
+   better-auth pins (see stack), LF line endings, the brand names, the accessibility baseline, or
+   the commit convention (no `Co-Authored-By`).
+5. Never create `src/fetch.ts`; never put non-route `.md` files under `src/pages/`; never put
+   admin pages in `src/pages/admin/` (inject them, decision 22).
 6. D1: every command `--local`; never edit an applied migration; no remote resources or deploys
    without owner approval. Run `npm run cf-typegen` after changing `wrangler.jsonc`.
+7. **Authentication:** never expose Better Auth's handler directly or add an endpoint to the
+   allowlist without tests; never accept roles/permissions from the browser; never log request
+   bodies, tokens, codes, or secrets; never weaken password hashing; keep 2FA mandatory.

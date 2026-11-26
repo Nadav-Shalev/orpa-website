@@ -38,6 +38,25 @@ export default defineConfig(
     },
   },
 
+  // Loaded directly by Node (type stripping) from scripts/auth-accounts-local.mjs, where the `@/`
+  // alias does not resolve. Relative imports need an explicit `.ts` extension.
+  {
+    files: ['src/server/auth/provisioning.ts', 'src/server/auth/roles.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/*'],
+              message: 'Loaded by Node directly: use relative imports with a .ts extension.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // Server-only code (database, secrets, Worker bindings) must never reach the browser.
   {
     files: ['src/components/react/**/*.{ts,tsx}'],

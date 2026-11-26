@@ -4,7 +4,12 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
 
 import { defaultLocale, locales } from './src/i18n/config';
+import adminRoutes from './src/integrations/admin-routes';
 import trailingSlashRedirects from './src/integrations/trailing-slash-redirects';
+
+// Test harness only (tests/runtime/global-setup.ts): run `astro preview` against a temporary
+// local D1 directory instead of .wrangler/state. Unset in normal use.
+const persistDir = process.env.ORPA_D1_PERSIST_DIR;
 
 // https://docs.astro.build/en/reference/configuration-reference/
 export default defineConfig({
@@ -26,6 +31,7 @@ export default defineConfig({
     : cloudflare({
         // No image optimization and no IMAGES binding yet; the image strategy is ORPA-005's call.
         imageService: 'passthrough',
+        ...(persistDir ? { persistState: { path: persistDir } } : {}),
       }),
   // Sessions are unused. Disabling them stops the adapter from adding a SESSION KV binding that a
   // future deploy would auto-provision. Better Auth (ORPA-003) stores its sessions in D1.
@@ -47,7 +53,8 @@ export default defineConfig({
     },
   },
 
-  integrations: [react(), trailingSlashRedirects(locales)],
+  // `adminRoutes` injects the on-demand /admin pages (outside locale routing, see the file).
+  integrations: [react(), adminRoutes(), trailingSlashRedirects(locales)],
 
   vite: {
     plugins: [tailwindcss()],

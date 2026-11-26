@@ -1,13 +1,22 @@
 # Local Cloudflare Worker variables and secrets for orpadolev.com
 #
-# Copy to `.dev.vars` (git-ignored). `astro dev` / `astro preview` (workerd) and wrangler read it.
+# Copy to `.dev.vars` (git-ignored) and fill in the values. `astro dev`, `astro preview` (after
+# `npm run build`, which copies them to dist/server/.dev.vars) and wrangler read them.
 # NEVER commit real secrets. Put variable NAMES only in this example file.
-# After adding or renaming a variable, run `npm run cf-typegen` to update the Env types.
+# The names are declared in wrangler.jsonc (`secrets.required`); after adding a variable there,
+# run `npm run cf-typegen` to update the Env types.
 #
-# ORPA-002 (Cloudflare Runtime & Database) requires NO variables: the D1 database is a binding
-# (`DB`, configured in wrangler.jsonc), not a secret.
-#
+# Without these two values the public site still works; /admin and /api/auth answer 503.
+
+# ORPA-003 Authentication (Better Auth). At least 32 random characters, for example:
+#   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+# Signs session cookies and encrypts TOTP secrets and recovery codes. Changing it signs everyone
+# out and requires every account to re-enroll two-factor authentication.
+BETTER_AUTH_SECRET=
+
+# Origin of the site as opened in the browser (no trailing slash).
+BETTER_AUTH_URL=http://localhost:4321
+
 # Planned (NOT YET USED — names may change when the related task is implemented):
-#   ORPA-003 Authentication:   BETTER_AUTH_SECRET, BETTER_AUTH_URL
 #   ORPA-004 AI translation:   TRANSLATION_API_KEY
 #   ORPA-007 Email delivery:   EMAIL_API_KEY, CONTACT_RECIPIENT_EMAIL

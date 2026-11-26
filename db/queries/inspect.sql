@@ -20,6 +20,24 @@ SELECT
   (SELECT COUNT(*) FROM site_settings) AS site_settings,
   (SELECT COUNT(*) FROM audit_events) AS audit_events;
 
+-- Authentication (ORPA-003): row counts. Never select secrets, hashes, or tokens here.
+SELECT
+  (SELECT COUNT(*) FROM users) AS users,
+  (SELECT COUNT(*) FROM auth_accounts) AS auth_accounts,
+  (SELECT COUNT(*) FROM auth_sessions) AS auth_sessions,
+  (SELECT COUNT(*) FROM auth_verifications) AS auth_verifications,
+  (SELECT COUNT(*) FROM auth_two_factors) AS auth_two_factors,
+  (SELECT COUNT(*) FROM auth_rate_limits) AS auth_rate_limits;
+
+-- Accounts: role and two-factor status.
+SELECT u.email, u.role, u.two_factor_enabled, tf.verified AS totp_verified,
+       (SELECT COUNT(*) FROM auth_sessions AS s
+         WHERE s.user_id = u.id AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+         AS active_sessions
+  FROM users AS u
+  LEFT JOIN auth_two_factors AS tf ON tf.user_id = u.id
+ ORDER BY u.email;
+
 -- Localized documents with publication and translation state.
 SELECT dl.route_path, d.type, dl.draft_version, dl.published_revision_id, dl.translation_status,
        f.is_outdated AS translation_outdated, d.archived_at

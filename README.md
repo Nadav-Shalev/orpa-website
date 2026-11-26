@@ -4,15 +4,17 @@ Bilingual (Hebrew RTL / English LTR) law-firm website with a custom CMS, planned
 `orpadolev.com`. Built with Astro, TypeScript, React, and Tailwind CSS, running on Cloudflare
 Workers with a Cloudflare D1 database (R2 media storage comes later).
 
-**Current stage:** ORPA-002 — Cloudflare runtime and a **local** D1 database (placeholder pages,
-no CMS yet). Nothing is deployed and no Cloudflare account is needed.
+**Current stage:** ORPA-003 — admin sign-in with mandatory two-factor authentication on top of
+the Cloudflare runtime and a **local** D1 database (placeholder pages, no CMS yet). Nothing is
+deployed and no Cloudflare account is needed.
 
-| Read this                              | For                                                     |
-| -------------------------------------- | ------------------------------------------------------- |
-| [`AGENTS.md`](AGENTS.md)               | Rules for every coding agent / contributor              |
-| [`docs/HANDOFF.md`](docs/HANDOFF.md)   | Current state, architecture, decisions, how to continue |
-| [`docs/TASKS.md`](docs/TASKS.md)       | Roadmap and task checklists                             |
-| [`docs/DATABASE.md`](docs/DATABASE.md) | Database schema, local database commands, migrations    |
+| Read this                                                    | For                                                     |
+| ------------------------------------------------------------ | ------------------------------------------------------- |
+| [`AGENTS.md`](AGENTS.md)                                     | Rules for every coding agent / contributor              |
+| [`docs/HANDOFF.md`](docs/HANDOFF.md)                         | Current state, architecture, decisions, how to continue |
+| [`docs/TASKS.md`](docs/TASKS.md)                             | Roadmap and task checklists                             |
+| [`docs/DATABASE.md`](docs/DATABASE.md)                       | Database schema, local database commands, migrations    |
+| [`docs/FRONTEND_GUIDELINES.md`](docs/FRONTEND_GUIDELINES.md) | Frontend engineering standards                          |
 
 ---
 
@@ -61,14 +63,15 @@ npm run dev
 Open <http://localhost:4321>. The dev server runs the real Cloudflare Workers runtime (workerd)
 with the local database.
 
-| URL           | Page                                               |
-| ------------- | -------------------------------------------------- |
-| `/`           | Redirects to `/he` (HTTP 302)                      |
-| `/he`         | Hebrew home (RTL)                                  |
-| `/he/about`   | Hebrew placeholder page                            |
-| `/en`         | English home (LTR)                                 |
-| `/en/about`   | English placeholder page                           |
-| `/api/health` | `{"status":"ok","database":"ok"}` — database check |
+| URL           | Page                                                            |
+| ------------- | --------------------------------------------------------------- |
+| `/`           | Redirects to `/he` (HTTP 302)                                   |
+| `/he`         | Hebrew home (RTL)                                               |
+| `/he/about`   | Hebrew placeholder page                                         |
+| `/en`         | English home (LTR)                                              |
+| `/en/about`   | English placeholder page                                        |
+| `/api/health` | `{"status":"ok","database":"ok"}` — database check              |
+| `/admin`      | Admin area — sign-in with two-factor authentication (see below) |
 
 URLs have no trailing slash. In `npm run preview` (and production) `/he/` redirects permanently
 (301) to `/he`; `npm run dev` answers such URLs with 404 and `/` with 301 instead of 302 — both are
@@ -76,21 +79,49 @@ known dev-only differences (see `docs/HANDOFF.md` → URL behaviour by environme
 
 ## Commands
 
-| Command                | What it does                                                         |
-| ---------------------- | -------------------------------------------------------------------- |
-| `npm run dev`          | Development server with hot reload (port 4321, Workers runtime)      |
-| `npm run build`        | Production build into `dist/client` (pages) + `dist/server` (Worker) |
-| `npm run preview`      | Serve the production build locally on the Workers runtime            |
-| `npm run check`        | TypeScript + Astro diagnostics (`astro check`)                       |
-| `npm run lint`         | ESLint (`npm run lint:fix` to auto-fix)                              |
-| `npm run format`       | Format all files with Prettier (`format:check` only checks)          |
-| `npm test`             | Unit + component tests (Vitest)                                      |
-| `npm run test:watch`   | Tests in watch mode                                                  |
-| `npm run test:db`      | Database tests (each uses a fresh temporary local database)          |
-| `npm run test:build`   | Checks the generated output in `dist/` (run after `build`)           |
-| `npm run test:runtime` | Starts `preview` and checks real HTTP responses (run after `build`)  |
-| `npm run cf-typegen`   | Regenerate Worker types after changing `wrangler.jsonc`              |
-| `npm run verify`       | Everything above in order — must pass before any work is called done |
+| Command                            | What it does                                                         |
+| ---------------------------------- | -------------------------------------------------------------------- |
+| `npm run dev`                      | Development server with hot reload (port 4321, Workers runtime)      |
+| `npm run build`                    | Production build into `dist/client` (pages) + `dist/server` (Worker) |
+| `npm run preview`                  | Serve the production build locally on the Workers runtime            |
+| `npm run check`                    | TypeScript + Astro diagnostics (`astro check`)                       |
+| `npm run lint`                     | ESLint (`npm run lint:fix` to auto-fix)                              |
+| `npm run format`                   | Format all files with Prettier (`format:check` only checks)          |
+| `npm test`                         | Unit + component tests (Vitest)                                      |
+| `npm run test:watch`               | Tests in watch mode                                                  |
+| `npm run test:db`                  | Database tests (each uses a fresh temporary local database)          |
+| `npm run test:build`               | Checks the generated output in `dist/` (run after `build`)           |
+| `npm run test:runtime`             | Starts `preview` and checks real HTTP responses (run after `build`)  |
+| `npm run cf-typegen`               | Regenerate Worker types after changing `wrangler.jsonc`              |
+| `npm run verify`                   | Everything above in order — must pass before any work is called done |
+| `npm run auth:accounts:local -- …` | Create admin accounts / set a password / reset 2FA (local only)      |
+
+## Admin sign-in (local)
+
+The admin area (`/admin`) needs two local settings and an account:
+
+1. Copy `.dev.vars.example` to `.dev.vars` (never committed) and set `BETTER_AUTH_SECRET` to a
+   random value — generate one with
+   `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`.
+   Keep `BETTER_AUTH_URL=http://localhost:4321` (the address you open in the browser).
+2. Stop the dev server, then create an account (you are asked for the password twice; it is not
+   shown while typing; at least 12 characters):
+
+   ```powershell
+   npm run auth:accounts:local -- create --email you@example.com --name "Your Name" --role admin
+   ```
+
+   Roles: `admin` (administrator) or `editor` (editor/publisher).
+
+3. `npm run dev`, open <http://localhost:4321/admin/login>, sign in, and set up an authenticator
+   app (Google Authenticator, Microsoft Authenticator, 1Password, …) by scanning the QR code.
+   **Save the recovery codes** shown during setup — each one allows a single sign-in without the
+   app.
+
+Lost the authenticator and all recovery codes, or forgot the password (local only):
+`npm run auth:accounts:local -- reset-two-factor --email <email>` /
+`npm run auth:accounts:local -- set-password --email <email>`. Details:
+[`docs/HANDOFF.md`](docs/HANDOFF.md) → Authentication.
 
 Local database commands (`db:reset:local`, `db:migrate:local`, `db:inspect:local`,
 `db:verify:local`, `db:query:local`, …) are listed in [`docs/DATABASE.md`](docs/DATABASE.md). They
@@ -124,7 +155,8 @@ npm ci
 Remove-Item -Recurse -Force dist, .astro -ErrorAction SilentlyContinue
 npm run build
 
-# Broken or outdated local database (fake data only — safe to recreate)
+# Broken or outdated local database (fake data only — safe to recreate; also deletes local
+# admin accounts, which you then create again with `npm run auth:accounts:local`)
 npm run db:reset:local
 
 # Discard uncommitted changes to a file / see recent history
@@ -137,6 +169,6 @@ continuing.
 
 ## Not part of this stage
 
-No authentication, CMS editing, admin area, media storage, Cloudflare account resources,
-deployment, DNS changes, or Wix connection exist yet. The database exists only locally. See
-`docs/TASKS.md` for the roadmap.
+No CMS editing, admin dashboard, media storage, Cloudflare account resources, deployment, DNS
+changes, or Wix connection exist yet (the admin area currently only signs you in). The database
+exists only locally. See `docs/TASKS.md` for the roadmap.

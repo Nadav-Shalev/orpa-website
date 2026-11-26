@@ -14,6 +14,16 @@ export function getTranslator(locale: Locale): (key: UiKey) => string {
   return (key) => ui[locale][key];
 }
 
+export type AdminUiKey = Extract<UiKey, `admin.${string}`>;
+export type AdminLabels = Readonly<Record<AdminUiKey, string>>;
+
+/** All `admin.*` strings of a locale, passed to the admin React islands as a prop. */
+export function getAdminLabels(locale: Locale): AdminLabels {
+  return Object.fromEntries(
+    Object.entries(ui[locale]).filter(([key]) => key.startsWith('admin.')),
+  ) as AdminLabels;
+}
+
 /**
  * Normalizes a locale-independent path: leading slash, no trailing slash, `/` for the home page.
  * `about`, `/about/` and `/about` all become `/about`.

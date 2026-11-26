@@ -10,7 +10,7 @@ Status values: **Not Started / In Progress / Blocked / Partial / Completed**.
 | -------- | -------------------------------- | ----------- | -------------- |
 | ORPA-001 | Project Foundation               | Completed   | —              |
 | ORPA-002 | Cloudflare Runtime & Database    | Completed   | ORPA-001       |
-| ORPA-003 | Authentication & Authorization   | Not Started | ORPA-002       |
+| ORPA-003 | Authentication & Authorization   | Completed   | ORPA-002       |
 | ORPA-004 | Content Management Engine        | Not Started | ORPA-002, 003  |
 | ORPA-005 | Public Website                   | Not Started | ORPA-004       |
 | ORPA-006 | Admin Dashboard & Inline Editing | Not Started | ORPA-003, 004  |
@@ -235,15 +235,115 @@ Failures along the way and their fixes are listed in `HANDOFF.md` → Verificati
 
 ## ORPA-003 — Authentication & Authorization
 
-**Status:** Not Started · **Dependencies:** ORPA-002
+**Status:** Completed (2026-11-26) — awaiting owner review and the owner's manual browser checks
+· **Dependencies:** ORPA-002
+**Goal:** email/password sign-in with mandatory TOTP 2FA and one-time recovery codes (Better
+Auth on Workers + D1), roles `admin` / `editor`, a deny-by-default server authorization layer,
+local-only account provisioning, and a minimal Hebrew admin UI. Local only — no deploy, no
+remote resources, no content-management endpoints.
 
-- [ ] Verify Better Auth compatibility with Workers + D1
-- [ ] Email/password login, two-factor authentication
-- [ ] Roles: Administrator, Editor/Publisher
-- [ ] Protect `/admin` and API routes
+**Owner decisions/adjustments (2026-11-26):** 8-hour fixed sessions; Workers CPU risk of password
+hashing documented with a required staging benchmark (never weaken parameters); recoverable TOTP
+enrollment; no user-listing endpoint (minimal admin-only access check instead); D1 `batch()` is
+atomic (only interactive transactions are unavailable); rate-limit keys are keyed HMACs.
 
-**Acceptance criteria (draft):** both roles can log in with 2FA; unauthorized access denied.
-**Tests:** auth flow + permission tests. **Verification results:** — **Outstanding issues:** —
+### Subtasks
+
+- [x] Step 0: read docs, `git status`, baseline `npm run verify` (pass, exit 0)
+- [x] `docs/FRONTEND_GUIDELINES.md` created; `AGENTS.md` requires it for frontend work
+- [x] Stack validation recorded in `docs/HANDOFF.md` → Authentication (ORPA-003)
+- [x] Spike A — Better Auth on workerd: works; `node:crypto` scrypt in the bundle; 0.59 MiB gzip;
+      ≈ 62 ms CPU per password hash locally → staging benchmark + Workers plan decision required
+      before production (HANDOFF → Open Issues)
+- [x] Spike B — Better Auth behaviour on D1: no schema drift; session assurance hook works;
+      response shapes and logging recorded in HANDOFF
+- [x] Spike C — config: deterministic types via `secrets.required`; preview reads
+      `dist/server/.dev.vars`; temp persistence via `ORPA_D1_PERSIST_DIR`
+- [x] Spike D — injected `/admin` routes render on demand; public pages unchanged
+- [x] Dependencies installed (`better-auth` 1.7.26 exact, `uqr` 0.1.3, dev `happy-dom` 21.0.4);
+      `npm audit` 0 vulnerabilities (justification in HANDOFF)
+- [x] Migration `0002_auth_foundation.sql` (6 STRICT tables, 3 indexes) + schema mapping
+      (`src/server/auth/schema.ts`) + `DATABASE.md` + `inspect.sql` / `verify.sql`
+- [x] Server auth layer (`src/server/auth/`): config, roles, schema, auth, session, access, guard,
+      handler, limiter, access-check, provisioning
+- [x] Wiring: `wrangler.jsonc` (`secrets.required`, process.env flag) + regenerated types,
+      `src/middleware.ts`, injected admin routes, `/api/auth/[...all]`, `/api/admin/access-check`
+- [x] Local-only account CLI (`create`, `set-password`, `reset-two-factor`), covered end to end
+      by `test:db` and used by the `test:runtime` harness
+- [x] Minimal Hebrew admin UI: `/admin/login`, `/admin/2fa`, `/admin/2fa/setup` (local QR, manual
+      key, recovery codes confirmed before verification), `/admin`, sign-out
+- [x] Tests: unit (+118), component (+31: 27 happy-dom island tests + 4 `AdminLayout`), D1 (+55),
+      runtime (+13), build-output (+4) — all passing
+- [x] Manual checks: `astro dev` smoke test and `astro preview` spike over HTTP (pass); in-browser
+      checks **not performed** (no browser available) → owner checklist in HANDOFF →
+      Authentication → Manual checks
+- [x] Docs (`AGENTS.md`, `HANDOFF.md`, `TASKS.md`, `DATABASE.md`, `FRONTEND_GUIDELINES.md`,
+      README, env examples), secret scan, `npm run verify` (exit 0)
+- [x] Single local commit on `main` (no push) — this file is part of the commit
+      `feat: ORPA-003 authentication and authorization`; get the hash with `git log`
+
+### Acceptance criteria
+
+- [x] Existing ORPA-001 / ORPA-002 tests continue passing — 52 + 97 + 18 + 14 original tests all
+      pass (ORPA-002's exact schema lists in `migrations.test.ts` were extended with 0002)
+- [x] Auth migrations apply to a fresh local D1 — every `test:db` file; `db:reset:local`; Better
+      Auth's own planner finds nothing missing (`auth-schema.test.ts`)
+- [x] Public sign-up is blocked — 404 at the wrapper, 400 `EMAIL_PASSWORD_SIGN_UP_DISABLED` inside
+      Better Auth; every non-allowlisted Better Auth endpoint answers 404 (`auth-security.test.ts`)
+- [x] Login rejects invalid credentials — identical 401 for wrong password / unknown email, no
+      cookies (`auth-flows`, runtime)
+- [x] Login without completed 2FA cannot access protected admin resources — password-level
+      session: pages → setup, admin API 403; password-only sessions from other devices stay
+      powerless and are deleted on enrollment (`auth-flows`, `auth-security`, runtime)
+- [x] Valid TOTP verification completes authentication (enrollment and sign-in challenge)
+- [x] Invalid TOTP is rejected (401 `invalid_code`); 5 consecutive failures lock the account
+- [x] Recovery codes work once only (D1 and runtime); abandoned-enrollment codes never work
+- [x] Interrupted enrollment can be restarted securely (owner adjustment) — D1, runtime, and
+      component tests (nothing in browser storage)
+- [x] Anonymous users cannot access protected routes — pages 302 to sign-in, API 401, unknown
+      on-demand routes protected by default
+- [x] Editors cannot perform administrator-only actions — access-check 403; forged role headers,
+      query, and cookies ignored; role escalation via `update-user` blocked at both layers
+- [x] Administrators can access authorized routes — `/admin` 200, access-check 200
+- [x] Expired and revoked sessions are rejected; tampered session cookies rejected
+- [x] Logout invalidates the session — row deleted, replayed cookie rejected (D1, runtime)
+- [x] Cookies and secrets handled securely — HttpOnly, SameSite=Strict, `Secure` + `__Secure-` on
+      https; no tokens in bodies; TOTP secret and recovery codes encrypted at rest; no secrets in
+      logs (captured during the full flow); rate-limit keys are HMACs; no secrets in `dist/client`
+- [x] API authorization enforced on the server — guard + `authorize()`; role read from D1 on
+      every request (a role change takes effect immediately)
+- [x] Existing public pages and `/api/health` remain functional (build, runtime, dev)
+- [x] Full authentication flow tested against the real local Workers + D1 runtime
+      (`test:runtime` on `astro preview`, temporary D1, accounts created by the real CLI)
+- [ ] Visual / keyboard / screen-reader checks in a real browser (desktop + mobile) — **pending,
+      owner** (no browser available to the agent)
+
+### Verification results (2026-11-26, Node 24.22.3, Windows 11)
+
+| Command / check                         | Result                                                 |
+| --------------------------------------- | ------------------------------------------------------ |
+| Baseline `npm run verify` (before work) | Pass — exit 0                                          |
+| `npm run format:check` / `lint`         | Pass / Pass (0 problems)                               |
+| `npm run cf-typegen:check`              | Pass                                                   |
+| `npm run check`                         | Pass — 93 files, 0 errors / 0 warnings / 0 hints       |
+| `npm test`                              | Pass — 17 files, 201/201                               |
+| `npm run test:db`                       | Pass — 9 files, 152/152                                |
+| `npm run build`                         | Pass                                                   |
+| `npm run test:build`                    | Pass — 22/22                                           |
+| `npm run test:runtime`                  | Pass — 2 files, 27/27                                  |
+| `npm run verify` (all of the above)     | Pass — exit 0                                          |
+| `npm audit`                             | 0 vulnerabilities                                      |
+| Manual `astro dev` / `astro preview`    | HTTP flows pass (see HANDOFF → Verification & Quality) |
+
+Failures along the way and their fixes: `docs/HANDOFF.md` → Verification & Quality.
+
+### Outstanding issues
+
+- Manual browser checks (owner) — HANDOFF → Authentication → Manual checks.
+- **Before production:** Workers plan decision + staging benchmark of sign-in CPU time (≈ 62 ms
+  CPU per password hash locally vs the Workers Free 10 ms limit) — HANDOFF → Open Issues.
+- Known limitations (TOTP replay window, encrypted-not-hashed recovery codes, non-atomic Better
+  Auth flows, no CSP yet): HANDOFF → Authentication → Security limitations.
 
 ## ORPA-004 — Content Management Engine
 

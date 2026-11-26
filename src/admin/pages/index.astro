@@ -1,0 +1,36 @@
+---
+// /admin — protected landing page. Injected route, on demand. The middleware lets only a fully
+// authenticated session (password + second factor) reach it.
+import SignOutButton from '@/components/react/admin/SignOutButton';
+import type { Locale } from '@/i18n/config';
+import { getAdminLabels, getTranslator } from '@/i18n/utils';
+import AdminLayout from '@/layouts/AdminLayout.astro';
+
+export const prerender = false;
+
+const locale: Locale = 'he';
+const t = getTranslator(locale);
+const auth = Astro.locals.auth;
+const user = auth?.kind === 'authenticated' ? auth.user : null;
+---
+
+<AdminLayout locale={locale} title={t('admin.title')}>
+  <SignOutButton slot="actions" client:load labels={getAdminLabels(locale)} />
+  <section class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+    <h1 class="mb-4 text-start text-2xl font-bold">{t('admin.title')}</h1>
+    {user && (
+      <div class="mb-4 flex flex-col gap-1 text-start">
+        <p class="text-lg">
+          {t('admin.home.welcome')}, {user.name}
+        </p>
+        <p class="text-sm text-slate-700">
+          {t('admin.home.role')}{' '}
+          <span class="font-medium" data-role={user.role}>
+            {t(user.role === 'admin' ? 'admin.role.admin' : 'admin.role.editor')}
+          </span>
+        </p>
+      </div>
+    )}
+    <p class="text-start text-slate-700">{t('admin.home.placeholder')}</p>
+  </section>
+</AdminLayout>

@@ -14,6 +14,8 @@ is.** Read this file completely before doing anything.
    2. `docs/HANDOFF.md` — current project state, decisions, and where to resume
    3. `docs/TASKS.md` — master checklist and acceptance criteria
    4. `docs/DATABASE.md` — before any work that touches the database
+   5. `docs/FRONTEND_GUIDELINES.md` — **before any frontend work** (pages, layouts, components,
+      React islands, styles, browser-facing behaviour)
 2. Inspect the repository and run `git status` / `git log --oneline -10`.
 3. Compare the documented status with the actual code. If they disagree, **trust the code**,
    then fix the documentation before continuing (and say so in `docs/HANDOFF.md`).
@@ -109,8 +111,9 @@ actually was.**
 - Keep `src/server/db/schema.ts`, `docs/DATABASE.md`, and the SQL `CHECK` value lists in sync;
   SQL locale values must match `src/i18n/config.ts` (tests enforce both).
 - **Always parameterized SQL** (`src/server/db/query.ts`); never interpolate values.
-- Only thin route files (`src/pages/api/*.ts`) import `cloudflare:workers`; server functions take
-  `env: unknown` or `D1Database` so they stay testable in Node.
+- Only thin route files (`src/pages/api/**/*.ts`) and `src/middleware.ts` import
+  `cloudflare:workers`; server functions take `env: unknown` or `D1Database` so they stay testable
+  in Node.
 - After changing `wrangler.jsonc` (bindings, compatibility date), run `npm run cf-typegen` and
   commit `worker-configuration.d.ts` (never edit it by hand).
 - Pages stay prerendered unless they truly need request-time data (`export const prerender =
@@ -120,6 +123,29 @@ false` only where required).
   Never add generic/blanket redirect rules that would match `/api/*`.
 - Development data only in `db/seed/development.sql` (fake, `dev-` IDs). No real client data or
   Wix content in the repository.
+
+### Authentication & authorization rules (from ORPA-003)
+
+- Better Auth is pinned **exactly** (`better-auth` 1.7.26); its tables are mapped in
+  `src/server/auth/schema.ts`. Upgrading it requires the schema drift test
+  (`tests/db/auth-schema.test.ts`) to pass and, if columns change, a new migration.
+- The browser reaches Better Auth **only** through `src/server/auth/handler.ts` (allowlist, origin
+  check, exact JSON keys, rate limits, minimal responses). Never expose `auth.handler` directly;
+  never add an endpoint to the allowlist without tests for it.
+- **Deny by default:** every on-demand route goes through `src/middleware.ts`. New public routes
+  are added to `src/server/auth/access.ts` deliberately; admin API routes also call
+  `authorize(locals.auth, '<permission>')`. Roles and permissions come from the database, never
+  from the request. New permissions are added to `src/server/auth/roles.ts`.
+- Two-factor authentication stays **mandatory**; no trusted-device bypass; never weaken password
+  hashing (owner instruction).
+- Admin pages are **injected** (`src/integrations/admin-routes.ts` → `src/admin/pages/`), never
+  placed in `src/pages/admin/` (Astro's i18n routing would answer 404).
+- Accounts are created only with the local CLI `npm run auth:accounts:local` — never through an
+  HTTP endpoint. Use fake `@example.test` accounts in tests; never commit real emails,
+  passwords, TOTP secrets, recovery codes, or session tokens.
+- Never log request bodies, passwords, codes, TOTP secrets, tokens, or `BETTER_AUTH_SECRET`.
+- `src/server/auth/provisioning.ts` and `roles.ts` are loaded directly by Node: relative `.ts`
+  imports only, no `@/` aliases, erasable TypeScript only.
 
 ### Internationalization & RTL
 
@@ -145,11 +171,14 @@ item, and `lang`/`hreflang` on language links. Do not regress these.
 
 - `src/server/` — server-only code (DB, auth, email, secrets). Never import it from React
   components or client scripts (ESLint enforces this for `src/components/react/**`).
+- `src/lib/` — code shared by server and browser (no server imports), e.g. the auth contract.
 - `src/pages/api/` — on-demand API endpoints (`export const prerender = false`), run in the Worker.
 - `src/integrations/` — build-time Astro integrations (Node only, never shipped to the Worker).
 - `src/components/ui/` — reusable Astro UI; `src/components/react/` — interactive React islands.
+- `src/admin/pages/` — admin pages (on demand, injected); `src/components/react/admin/` — admin
+  islands.
 - `migrations/` — D1 schema migrations; `db/` — development seed and inspection queries;
-  `scripts/` — local maintenance scripts.
+  `scripts/` — local maintenance scripts (including the local account CLI).
 - Tests: `tests/unit`, `tests/components` (`npm test`), `tests/db` (`test:db`), `tests/build`
   (`test:build`), `tests/runtime` (`test:runtime`).
 - Path alias: `@/*` → `src/*`.

@@ -29,3 +29,23 @@ SELECT dc.document_id AS non_article_with_category, dc.category_id
 -- Timestamps never go backwards.
 SELECT id AS document_updated_before_created FROM documents WHERE updated_at < created_at;
 SELECT id AS locale_updated_before_created FROM document_locales WHERE updated_at < created_at;
+
+-- Authentication (ORPA-003).
+-- Every user signs in with a credential (email + password) account.
+SELECT u.id AS user_without_credential_account
+  FROM users AS u
+ WHERE NOT EXISTS (SELECT 1 FROM auth_accounts AS a
+                    WHERE a.user_id = u.id AND a.provider_id = 'credential');
+
+-- A user marked as enrolled has a verified TOTP enrollment.
+SELECT u.id AS enrolled_user_without_verified_totp
+  FROM users AS u
+ WHERE u.two_factor_enabled = 1
+   AND NOT EXISTS (SELECT 1 FROM auth_two_factors AS tf
+                    WHERE tf.user_id = u.id AND tf.verified = 1);
+
+-- Only enrolled users can hold sessions that passed a second factor.
+SELECT s.id AS two_factor_session_of_unenrolled_user
+  FROM auth_sessions AS s
+  JOIN users AS u ON u.id = s.user_id
+ WHERE s.assurance = 'two_factor' AND u.two_factor_enabled = 0;

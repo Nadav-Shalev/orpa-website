@@ -10,7 +10,12 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "orpa-dolev-website",
   // Pinned to the date supported by the installed workerd runtime (workerd 1.20261116.1).
+  // Node.js compatibility (needed by Better Auth: node:crypto, node:async_hooks) is on by default
+  // for this date.
   "compatibility_date": "2026-11-16",
+  // Secrets reach code only through the `env` binding, never through `process.env` (so no library
+  // can read or log them from there). Better Auth gets its secret explicitly (src/server/auth).
+  "compatibility_flags": ["nodejs_compat_do_not_populate_process_env"],
   "d1_databases": [
     {
       // Application database. Access it only from server code via `env.DB`.
@@ -21,4 +26,14 @@
       "migrations_dir": "migrations",
     },
   ],
+  // Authentication settings (ORPA-003), declared so that `wrangler types` does not infer them from
+  // a developer's .dev.vars (which would make `npm run cf-typegen:check` machine-dependent) and so
+  // that the build copies them into dist/server/.dev.vars for `astro preview`. Local values live
+  // in the git-ignored .dev.vars (see .dev.vars.example); deployed values will be Cloudflare
+  // secrets, created only with owner approval (ORPA-008).
+  //   BETTER_AUTH_SECRET — at least 32 random characters
+  //   BETTER_AUTH_URL    — the site origin, e.g. http://localhost:4321
+  "secrets": {
+    "required": ["BETTER_AUTH_SECRET", "BETTER_AUTH_URL"],
+  },
 }

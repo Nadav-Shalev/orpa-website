@@ -9,7 +9,8 @@ Rules:
   client-side scripts. ESLint enforces this for `src/components/react/**` (also for
   `cloudflare:workers`). Pass data to islands as props instead.
 - Read bindings and secrets from the Worker environment — `import { env } from 'cloudflare:workers'`
-  — **only in the thin route file** (`src/pages/api/*.ts`), then pass `env` into functions here.
+  — **only in thin route files** (`src/pages/api/**/*.ts`) and `src/middleware.ts`, then pass
+  `env` into functions here.
   Functions in this folder take `env: unknown` or a `D1Database` parameter so they can be tested in
   Node without the Workers runtime.
 - Never hard-code secrets. Local values live in `.dev.vars` (git-ignored); see `.dev.vars.example`.
@@ -26,5 +27,21 @@ Contents (ORPA-002):
 | `db/documents.ts` | `findDocumentLocaleByRoute` — read-only example repository function          |
 | `health.ts`       | `handleHealthCheck(env)` — used by `GET /api/health`                         |
 
-Schema and conventions: `docs/DATABASE.md`. No write, publish, or admin functions exist yet
-(ORPA-004+).
+Authentication (ORPA-003, `auth/`; architecture in `docs/HANDOFF.md` → Authentication):
+
+| File                   | Purpose                                                                                        |
+| ---------------------- | ---------------------------------------------------------------------------------------------- |
+| `auth/config.ts`       | `readAuthConfig(env)` — validates `BETTER_AUTH_SECRET` / `BETTER_AUTH_URL` (fail closed)       |
+| `auth/roles.ts`        | roles, permissions, `can()` (deny by default; no imports — Node-loadable)                      |
+| `auth/schema.ts`       | Better Auth ↔ snake_case table/field mapping, value lists, row types                           |
+| `auth/auth.ts`         | `getAuth(db, config)` — the Better Auth instance (all security options explicit)               |
+| `auth/session.ts`      | `getAuthState` / `resolveAuthState` — anonymous, enrollment_required, forbidden, authenticated |
+| `auth/access.ts`       | route classification, access decisions, `authorize()`, origin check, security headers          |
+| `auth/guard.ts`        | `guardRequest` — used by `src/middleware.ts` for every on-demand route                         |
+| `auth/handler.ts`      | `handleAuthRequest` — the allowlisting wrapper for `/api/auth/*`                               |
+| `auth/limiter.ts`      | atomic D1 rate limiter with HMAC-keyed buckets                                                 |
+| `auth/access-check.ts` | `GET /api/admin/access-check` handler (admin-only probe, no user data)                         |
+| `auth/provisioning.ts` | create account / set password / reset 2FA (local CLI and tests; Node-loadable)                 |
+
+Schema and conventions: `docs/DATABASE.md`. No content write, publish, or admin-management
+functions exist yet (ORPA-004+); new admin APIs must use `authorize()` with a permission.

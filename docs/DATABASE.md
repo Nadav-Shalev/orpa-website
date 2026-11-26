@@ -36,7 +36,13 @@ work with the **local** database. Project state and decisions: `docs/HANDOFF.md`
 - **Small fixed per-locale labels** (category names, alt text) are `_he` / `_en` columns. Content
   with its own lifecycle (drafts, publication) has **one row per locale** (`document_locales`).
 - **Actor columns** (`archived_by`, `created_by`, `uploaded_by`, `updated_by`, `actor_id`) are
-  plain nullable `TEXT` without a foreign key until Better Auth (ORPA-003) defines users.
+  plain nullable `TEXT` holding `users.id` (migration 0002). They deliberately have **no foreign
+  key** (decided in ORPA-003): the audit trail must survive any future account change, and SQLite
+  could add one only by rebuilding the tables.
+- **Transactions:** D1 has no interactive transactions (BEGIN … COMMIT across calls), but
+  `db.batch([...])` runs its prepared statements as **one atomic transaction** (all or nothing).
+  Related writes — especially security-sensitive ones — go in one batch or one statement. Better
+  Auth's own multi-step flows run without a transaction (its D1 adapter has `transaction: false`).
 - **Locale values** in SQL (`'he'`, `'en'`) must match `src/i18n/config.ts`; `tests/db` checks it.
   Value lists in `src/server/db/schema.ts` mirror the SQL `CHECK`s; tests check every value.
 - **Always parameterized SQL:** `queryAll` / `queryFirst` / `run` in `src/server/db/query.ts`.
@@ -61,6 +67,38 @@ work with the **local** database. Project state and decisions: `docs/HANDOFF.md`
 `content_revisions (document_locale_id, revision_type, created_at)`, `media_assets (uploaded_at)`,
 `document_categories (category_id)`, `audit_events (entity_type, entity_id, occurred_at)`,
 `audit_events (occurred_at)`, plus the automatic indexes behind every `UNIQUE` constraint.
+
+## Authentication tables (migration `0002_auth_foundation.sql`, ORPA-003)
+
+Schema required by **Better Auth 1.7.26** (pinned exactly) with the two-factor plugin. Better
+Auth's camelCase models/fields are mapped to these snake_case names in
+`src/server/auth/schema.ts`; `tests/db/auth-schema.test.ts` runs Better Auth's own migration
+planner (`getMigrations`) against a migrated database and fails if anything is missing (it only
+notes that our timestamp columns are `TEXT` — STRICT tables cannot declare `date`; Better Auth
+writes `toISOString()` values, the same format as the rest of the schema). All tables are STRICT;
+foreign keys `ON DELETE RESTRICT`; booleans are 0/1 integers.
+
+| Table                | Purpose and key rules                                                                                                                                                                                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`              | Admin accounts: `name`, unique lower-cased `email` (`CHECK email = lower(email)`), `email_verified`, `image`, **`role` ∈ `admin`, `editor`** (server-owned), `two_factor_enabled` (set only after a TOTP code verifies the enrollment), timestamps. Never hard-deleted. |
+| `auth_sessions`      | Sessions: unique `token` (only ever in an HttpOnly cookie), `user_id`, `expires_at`, `ip_address`, `user_agent`, **`assurance` ∈ `password`, `two_factor`** (default `password`; set by a Better Auth hook — only second-factor sessions grant admin access).           |
+| `auth_accounts`      | Sign-in methods: unique (`provider_id`, `account_id`). Only `credential` (email + password; `account_id` = user id; `password` = scrypt hash `salt:key`). OAuth columns exist for Better Auth's schema and stay NULL.                                                   |
+| `auth_verifications` | Short-lived values: pending two-factor challenges (`2fa-…`) and their attempt counters.                                                                                                                                                                                 |
+| `auth_two_factors`   | One TOTP enrollment per user: `secret` and `backup_codes` **encrypted** with `BETTER_AUTH_SECRET`; `verified` (default 0 — fail closed); `failed_verification_count`, `locked_until` (account lockout).                                                                 |
+| `auth_rate_limits`   | Our fixed-window counters: `key` = HMAC-SHA-256 of `<scope>:<value>` (keyed with a secret-derived key — no email or IP stored), `window_start_ms` (epoch ms, an exception to the ISO-text rule for single-statement arithmetic), `count` ≥ 1.                           |
+
+**Indexes:** `auth_sessions (user_id)`, `auth_accounts (user_id)`,
+`auth_verifications (identifier)`, plus the automatic unique indexes (`users.email`,
+`auth_sessions.token`, `auth_accounts (provider_id, account_id)`, `auth_two_factors.user_id`).
+
+**Rules:** accounts are created only by the local CLI (`npm run auth:accounts:local`; see
+`docs/HANDOFF.md` → Authentication); the development seed contains no accounts; never put
+credentials, sessions, TOTP secrets, or recovery codes in the repository. Rotating
+`BETTER_AUTH_SECRET` makes stored TOTP secrets and recovery codes unreadable (accounts must be
+reset with `reset-two-factor` and re-enrolled). `db/queries/verify.sql` checks that every user has
+a credential account, enrolled users have a verified TOTP row, and `two_factor` sessions belong to
+enrolled users. `db/queries/inspect.sql` shows counts and per-user role/2FA status — never secrets,
+hashes, or tokens.
 
 ### Route paths
 
@@ -118,6 +156,7 @@ updates, re-translates, or publishes a translation automatically; re-approval (p
 | `npm run db:verify:local`              | `quick_check`, `foreign_key_check`, invariants (healthy = `ok` + no other rows) |
 | `npm run db:query:local -- "SELECT …"` | Ad-hoc SQL against the local database                                           |
 | `npm run test:db`                      | D1 integration tests (each file uses a fresh temporary database)                |
+| `npm run auth:accounts:local -- …`     | Create accounts / set a password / reset 2FA in the local database (ORPA-003)   |
 
 Stop `npm run dev` / `npm run preview` before `db:reset:local` (Windows locks open SQLite files).
 Wrangler telemetry can be disabled with `WRANGLER_SEND_METRICS=false`.
@@ -140,4 +179,5 @@ Wrangler telemetry can be disabled with `WRANGLER_SEND_METRICS=false`.
 real contact details): an About page (Hebrew original + approved English translation, both
 published), an article (Hebrew draft + English AI draft, outdated because the source is
 unpublished), an archived practice area, one category, one media record, `contact` /
-`social_links` settings with `example.com` placeholders, and two audit events.
+`social_links` settings with `example.com` placeholders, and two audit events. It contains **no
+accounts** — create local accounts with `npm run auth:accounts:local` (fake addresses).
