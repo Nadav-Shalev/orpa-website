@@ -1,0 +1,29 @@
+---
+import type { GetStaticPaths } from 'astro';
+
+import ReactIslandDemo from '@/components/react/ReactIslandDemo';
+import { locales, type Locale } from '@/i18n/config';
+import { getTranslator } from '@/i18n/utils';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+
+export const getStaticPaths = (() =>
+  locales.map((locale) => ({ params: { locale }, props: { locale } }))) satisfies GetStaticPaths;
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = getTranslator(locale);
+---
+
+<BaseLayout locale={locale} path="/">
+  <h1 class="text-3xl font-bold">{t('home.title')}</h1>
+  <p class="mt-4 text-lg text-slate-700">{t('home.intro')}</p>
+  <ReactIslandDemo
+    client:visible
+    heading={t('demo.heading')}
+    buttonLabel={t('demo.button')}
+    countLabel={t('demo.count')}
+  />
+</BaseLayout>

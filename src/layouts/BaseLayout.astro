@@ -1,0 +1,59 @@
+---
+import '@/styles/global.css';
+
+import SiteFooter from '@/components/ui/SiteFooter.astro';
+import SiteHeader from '@/components/ui/SiteHeader.astro';
+import type { Locale } from '@/i18n/config';
+import { getAlternateLinks, getDir, getTranslator, localizePath } from '@/i18n/utils';
+
+interface Props {
+  locale: Locale;
+  /** Locale-independent path of the current page, e.g. `/` or `/about`. */
+  path: string;
+  /** Page title; the site name is appended. Omit on the home page. */
+  title?: string;
+  description?: string;
+}
+
+const { locale, path, title, description } = Astro.props;
+const t = getTranslator(locale);
+
+const siteName = t('site.name');
+const pageTitle = title ? `${title} | ${siteName}` : siteName;
+const metaDescription = description ?? t('site.description');
+
+// Absolute URLs when `site` is configured (always in builds); relative otherwise (e.g. tests).
+const absolute = (href: string) => (Astro.site ? new URL(href, Astro.site).href : href);
+---
+
+<!doctype html>
+<html lang={locale} dir={getDir(locale)}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={metaDescription} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href={absolute(localizePath(locale, path))} />
+    {getAlternateLinks(path).map(({ hreflang, href }) => (
+      <link rel="alternate" hreflang={hreflang} href={absolute(href)} />
+    ))}
+  </head>
+  <body class="flex min-h-dvh flex-col bg-white text-slate-900 antialiased">
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-4 focus:py-2 focus:shadow-lg"
+    >
+      {t('a11y.skipToContent')}
+    </a>
+    <SiteHeader locale={locale} path={path} />
+    <main
+      id="main-content"
+      tabindex="-1"
+      class="mx-auto w-full max-w-5xl flex-1 px-4 py-10 outline-none"
+    >
+      <slot />
+    </main>
+    <SiteFooter locale={locale} />
+  </body>
+</html>

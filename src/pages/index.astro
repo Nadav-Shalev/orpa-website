@@ -1,0 +1,59 @@
+---
+/**
+ * Root `/`: sends visitors to the Hebrew site and offers both languages as visible links
+ * (for when the redirect is blocked or for assistive technology). Static builds can only
+ * redirect with a meta refresh; a server-side redirect can replace this once the site runs on
+ * Cloudflare Workers.
+ */
+import '@/styles/global.css';
+
+import { defaultLocale, localeMeta, locales } from '@/i18n/config';
+import { getDir, localizePath } from '@/i18n/utils';
+import { ui } from '@/i18n/ui';
+
+const target = localizePath(defaultLocale);
+const canonical = Astro.site ? new URL(target, Astro.site).href : target;
+const brand = locales.map((locale) => ui[locale]['site.name']).join(' · ');
+const chooseLanguage = locales.map((locale) => ui[locale]['languageSwitcher.label']).join(' / ');
+---
+
+<!doctype html>
+<html lang={defaultLocale} dir={getDir(defaultLocale)}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="refresh" content={`0; url=${target}`} />
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{brand}</title>
+  </head>
+  <body class="flex min-h-dvh items-center justify-center bg-white px-4 text-slate-900">
+    <main class="text-center">
+      <h1 class="flex flex-wrap justify-center gap-x-3 text-2xl font-semibold">
+        {locales.map((locale) => (
+          <span lang={locale} dir={getDir(locale)}>
+            {ui[locale]['site.name']}
+          </span>
+        ))}
+      </h1>
+      <nav aria-label={chooseLanguage} class="mt-6">
+        <ul class="flex justify-center gap-6">
+          {locales.map((locale) => (
+            <li>
+              <a
+                href={localizePath(locale)}
+                hreflang={locale}
+                lang={locale}
+                dir={getDir(locale)}
+                class="text-lg underline underline-offset-4"
+              >
+                {localeMeta[locale].label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </main>
+  </body>
+</html>

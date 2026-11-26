@@ -1,0 +1,45 @@
+---
+import LanguageSwitcher from './LanguageSwitcher.astro';
+
+import type { Locale } from '@/i18n/config';
+import { getTranslator, localizePath, normalizePath } from '@/i18n/utils';
+
+interface Props {
+  locale: Locale;
+  /** Locale-independent path of the current page. */
+  path: string;
+}
+
+const { locale, path } = Astro.props;
+const t = getTranslator(locale);
+const currentPath = normalizePath(path);
+
+const navItems = [
+  { path: '/', label: t('nav.home') },
+  { path: '/about', label: t('nav.about') },
+];
+---
+
+<header class="border-b border-slate-200">
+  <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4">
+    <a href={localizePath(locale)} class="text-xl font-semibold text-slate-900">
+      {t('site.name')}
+    </a>
+    <nav aria-label={t('nav.label')}>
+      <ul class="flex flex-wrap gap-4">
+        {navItems.map((item) => (
+          <li>
+            <a
+              href={localizePath(locale, item.path)}
+              aria-current={item.path === currentPath ? 'page' : undefined}
+              class="rounded px-1 text-slate-700 underline-offset-4 hover:underline aria-[current=page]:font-semibold aria-[current=page]:text-slate-900 aria-[current=page]:underline"
+            >
+              {item.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+    <LanguageSwitcher locale={locale} path={path} />
+  </div>
+</header>

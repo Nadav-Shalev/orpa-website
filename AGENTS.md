@@ -1,0 +1,126 @@
+# AGENTS.md — Instructions for Every Coding Agent
+
+This repository is the bilingual (Hebrew/English) law-firm website and custom CMS for
+**Orpa Dolev** (`orpadolev.com`). It is developed incrementally by multiple AI coding agents
+across separate sessions. **Conversation history is never the source of truth — this repository
+is.** Read this file completely before doing anything.
+
+---
+
+## 1. Before you start any task
+
+1. Read, in this order:
+   1. `AGENTS.md` (this file)
+   2. `docs/HANDOFF.md` — current project state, decisions, and where to resume
+   3. `docs/TASKS.md` — master checklist and acceptance criteria
+2. Inspect the repository and run `git status` / `git log --oneline -10`.
+3. Compare the documented status with the actual code. If they disagree, **trust the code**,
+   then fix the documentation before continuing (and say so in `docs/HANDOFF.md`).
+4. Identify the assigned task. Work only on that task.
+
+## 2. Rules while working
+
+- **Inspect before changing.** Read the existing implementation before modifying it.
+- **Respect established decisions.** Architectural and product decisions are recorded in
+  `docs/HANDOFF.md` ("Architecture & Codebase" → decisions). Do not reverse one without explicit
+  user approval; if you believe one is wrong, record the concern under "Open Issues & Blockers".
+- **Stay in scope.** Do only the assigned task. Roadmap IDs in `docs/TASKS.md` (ORPA-002 …
+  ORPA-008) are planning identifiers, **not** authorization to implement them.
+- **Small, testable, documented changes.** Prefer several small verified steps over one large one.
+- **No unnecessary dependencies.** Every new package must be justified in `docs/HANDOFF.md`
+  (what it is for, why existing tools are insufficient). Prefer platform/built-in features.
+- **Never expose or commit secrets.** No real credentials, tokens, API keys, or passwords in code,
+  docs, tests, or commit messages. Only variable _names_ go in `.env.example` and docs.
+  Local secrets live in `.env` / `.dev.vars` (both git-ignored).
+- **No external side effects without explicit user approval:** do not push to GitHub, deploy,
+  create Cloudflare resources, modify DNS, or connect to Wix.
+- **Keep documentation current during the work, not only at the end:**
+  - tick items in `docs/TASKS.md` as they are _verified_;
+  - update `docs/HANDOFF.md` after every meaningful milestone.
+- **Record actual results.** Write down the exact commands you ran and their real outcomes.
+  Never write "tests pass" unless you ran them and they passed.
+- **Document blockers, partial work, and unresolved issues immediately** in `docs/HANDOFF.md`.
+- **Never mark a task or checklist item complete** (`[x]`) unless its acceptance criteria were
+  verified. Writing code is not completion.
+- **Leave the project recoverable.** At any moment the repo plus docs must let another agent
+  continue. Avoid long stretches of undocumented, half-finished changes.
+
+## 3. Definition of done (for any change)
+
+Run the full gate and make sure it passes:
+
+```powershell
+npm run verify
+```
+
+`verify` = `format:check` → `lint` → `check` (astro check / TypeScript) → `test` → `build` →
+`test:build` (checks the generated HTML). If you cannot get it green, record exactly which step
+fails and why in `docs/HANDOFF.md`.
+
+## 4. If you may run out of context/tokens or must stop
+
+1. Stop starting new work.
+2. Keep completed changes; do not leave files half-edited if avoidable.
+3. Update `docs/HANDOFF.md` with the precise stopping point (file, function, step).
+4. Update `docs/TASKS.md` with completed vs. incomplete items.
+5. Record failed commands, partial changes, and unresolved errors verbatim.
+6. Write the exact next action another agent should take.
+
+If a previous session ended abruptly, reconcile the docs against the repository before continuing.
+
+**Documentation must never claim that work was completed, tested, committed, or deployed unless it
+actually was.**
+
+---
+
+## 5. Project-specific technical rules
+
+### Toolchain constraints (verified 2026-11-26)
+
+- **Node.js ≥ 24.16** (Node 24 LTS recommended; `.node-version` = `24`). Astro 7 requires
+  ≥ 22.23.4 and `eslint-plugin-astro` 3.x requires ^22.22.3 / ^24.16 / ≥ 26.3.
+- **TypeScript stays on 6.0.x.** TypeScript 7 is not yet supported by `@astrojs/check`
+  (peer `^5 || ^6`) or `typescript-eslint` (peer `<6.1.0`). Do not upgrade until both support it.
+- **ESLint 10** (required by `eslint-plugin-astro` 3.x). `eslint-plugin-jsx-a11y` does not yet
+  support ESLint 10 — see accessibility notes in `docs/HANDOFF.md`.
+- **Astro 7 specifics:** Vite 8; the Rust compiler is strict (unclosed tags / invalid nesting are
+  errors); **`src/fetch.ts` is a reserved filename** (Astro advanced routing) — never create it for
+  anything else; `compressHTML` defaults to `'jsx'`.
+- Do not put `.md`/`.mdx` files in `src/pages/` unless they are meant to be routes.
+
+### Internationalization & RTL
+
+- Locales are defined once in `src/i18n/config.ts` (`he` default, RTL; `en`, LTR) and imported by
+  `astro.config.ts`. Do not duplicate the locale list elsewhere.
+- Every UI string lives in `src/i18n/ui.ts`. Hebrew is the source dictionary; the English
+  dictionary is type-checked for key parity — adding a key to one language requires the other.
+- URLs: `/he/...` and `/en/...`, **no trailing slash** (`trailingSlash: 'never'`,
+  `build.format: 'file'`).
+- Layouts set `<html lang dir>` from the locale. Never hard-code `dir` or `lang` in pages.
+- Use **logical** CSS / Tailwind utilities (`ms-*`, `me-*`, `ps-*`, `pe-*`, `start-*`, `end-*`,
+  `text-start`, `text-end`, `border-s`, …). Avoid physical `left`/`right` (`ml-*`, `mr-*`,
+  `text-left`, …) unless the design truly must not mirror.
+- Brand names: Hebrew **"ערפה דולב"**, English **"Orpa Dolev"** (confirmed by the user).
+
+### Accessibility (baseline, required from ORPA-001)
+
+Semantic landmarks (`header`, `nav`, `main`, `footer`), correct `lang`/`dir`, a skip link,
+visible keyboard focus, accessible names for every control, `aria-current` for the active nav
+item, and `lang`/`hreflang` on language links. Do not regress these.
+
+### Code organization
+
+- `src/server/` — server-only code (DB, auth, email, secrets). Never import it from React
+  components or client scripts.
+- `src/pages/api/` — future API endpoints (requires the Cloudflare adapter, planned for ORPA-002).
+- `src/components/ui/` — reusable Astro UI; `src/components/react/` — interactive React islands.
+- Path alias: `@/*` → `src/*`.
+
+### Git conventions
+
+- Branch: `main` (local only; no remote configured yet).
+- Conventional commit messages (`feat:`, `fix:`, `chore:`, `docs:`, `test:` …).
+- **Do not add `Co-Authored-By` or other AI-attribution trailers to commit messages** (owner's
+  instruction).
+- Commit only verified, working states. Never commit `.env`, `.dev.vars`, or `dist/`.
+- Do not push or deploy without explicit user approval.

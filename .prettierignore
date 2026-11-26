@@ -1,0 +1,6 @@
+dist/
+.astro/
+node_modules/
+coverage/
+.wrangler/
+package-lock.json
