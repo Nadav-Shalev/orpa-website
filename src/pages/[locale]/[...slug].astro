@@ -1,0 +1,81 @@
+---
+import { env } from 'cloudflare:workers';
+
+import ContentPage from '@/components/content/ContentPage.astro';
+import { defaultLocale, type Locale } from '@/i18n/config';
+import { getTranslator, isLocale } from '@/i18n/utils';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { routePathFromParams } from '@/lib/content/routes';
+import { getPublishedByRoute, type PublishedPage } from '@/server/content/public';
+import { getDatabase } from '@/server/db/client';
+
+// Published CMS pages, rendered on demand from D1 (docs/ORPA-004_PLAN.md §3, owner-approved C1
+// hybrid): a publication is visible on the next request, with no build or deployment.
+// Prerendered pages (index.astro, about.astro) keep precedence for their own paths, which are
+// reserved for CMS routes (src/lib/content/routes.ts). Only the published revision of a
+// non-archived document is ever read; anything else is the same 404.
+export const prerender = false;
+
+// Never cached (owner decision, ORPA-004): every request shows the committed state.
+Astro.response.headers.set('cache-control', 'no-store');
+
+const routePath = routePathFromParams(Astro.params.locale, Astro.params.slug);
+let page: PublishedPage | null = null;
+let unavailable = false;
+if (routePath) {
+  try {
+    page = await getPublishedByRoute(getDatabase(env), routePath);
+  } catch (error) {
+    console.error(
+      `[content] public page failed: ${error instanceof Error ? error.name : 'unknown'}`,
+    );
+    unavailable = true;
+  }
+}
+
+const locale: Locale =
+  page?.locale ?? (isLocale(Astro.params.locale) ? Astro.params.locale : defaultLocale);
+const t = getTranslator(locale);
+if (!page) {
+  Astro.response.status = unavailable ? 503 : 404;
+  if (unavailable) Astro.response.headers.set('retry-after', '60');
+}
+const content = page?.content;
+const description =
+  content?.seo.description || (content && 'summary' in content ? content.summary : '') || undefined;
+// Locale-independent path for the header navigation (never matches a nav item by accident).
+const path = routePath ? routePath.slice(locale.length + 1) || '/' : '/not-found';
+---
+
+{page && content ? (
+  <BaseLayout
+    locale={locale}
+    path={path}
+    routes={page.routes}
+    title={content.seo.title || content.title}
+    description={description}
+    noindex={content.seo.noindex === true}
+  >
+    <ContentPage
+      locale={locale}
+      documentType={page.documentType}
+      content={content}
+      categories={page.categories}
+    />
+  </BaseLayout>
+) : (
+  <BaseLayout
+    locale={locale}
+    path={path}
+    routes={{}}
+    title={t(unavailable ? 'content.unavailable.title' : 'content.notFound.title')}
+    noindex
+  >
+    <h1 class="text-3xl font-bold">
+      {t(unavailable ? 'content.unavailable.title' : 'content.notFound.title')}
+    </h1>
+    <p class="mt-4 text-lg text-slate-700">
+      {t(unavailable ? 'content.unavailable.body' : 'content.notFound.body')}
+    </p>
+  </BaseLayout>
+)}

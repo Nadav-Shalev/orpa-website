@@ -51,3 +51,19 @@ export function getAlternateLinks(path: string): AlternateLink[] {
     { hreflang: 'x-default', href: localizePath(defaultLocale, path) },
   ];
 }
+
+/**
+ * Alternate links for a CMS page whose localized paths differ per locale (e.g. `/he/אודות` and
+ * `/en/about`): only the locales that are actually published, plus `x-default` → the default
+ * locale's path when it is published.
+ */
+export function getPublishedAlternateLinks(
+  routes: Partial<Record<Locale, string>>,
+): AlternateLink[] {
+  const links: AlternateLink[] = locales.flatMap((locale) => {
+    const href = routes[locale];
+    return href ? [{ hreflang: locale, href }] : [];
+  });
+  const fallback = routes[defaultLocale];
+  return fallback ? [...links, { hreflang: 'x-default', href: fallback }] : links;
+}

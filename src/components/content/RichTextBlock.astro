@@ -1,0 +1,59 @@
+---
+// One rich-text block (recursive for lists and quotes). Images are not rendered until media
+// delivery exists (ORPA-004 media gate: such content cannot be published anyway).
+import type { BlockAttrs, BlockNode } from '@/lib/content/rich-text';
+
+import RichTextInline from './RichTextInline.astro';
+
+interface Props {
+  node: BlockNode;
+}
+
+const { node } = Astro.props;
+
+const alignClasses = { start: 'text-start', center: 'text-center', end: 'text-end' } as const;
+const align = (attrs?: BlockAttrs) =>
+  attrs?.textAlign ? alignClasses[attrs.textAlign] : undefined;
+const Heading = node.type === 'heading' ? (`h${node.attrs.level}` as 'h2' | 'h3' | 'h4') : 'h2';
+---
+
+{node.type === 'paragraph' && (
+  <p dir={node.attrs?.dir} class={align(node.attrs)}>
+    <RichTextInline nodes={node.content ?? []} />
+  </p>
+)}
+{node.type === 'heading' && (
+  <Heading dir={node.attrs.dir} class:list={['font-semibold', align(node.attrs)]}>
+    <RichTextInline nodes={node.content ?? []} />
+  </Heading>
+)}
+{node.type === 'bulletList' && (
+  <ul dir={node.attrs?.dir} class="list-disc space-y-1 ps-6">
+    {node.content.map((item) => (
+      <li>
+        {item.content.map((child) => (
+          <Astro.self node={child} />
+        ))}
+      </li>
+    ))}
+  </ul>
+)}
+{node.type === 'orderedList' && (
+  <ol dir={node.attrs?.dir} start={node.attrs?.start} class="list-decimal space-y-1 ps-6">
+    {node.content.map((item) => (
+      <li>
+        {item.content.map((child) => (
+          <Astro.self node={child} />
+        ))}
+      </li>
+    ))}
+  </ol>
+)}
+{node.type === 'blockquote' && (
+  <blockquote dir={node.attrs?.dir} class="border-s-4 border-slate-300 ps-4">
+    {node.content.map((child) => (
+      <Astro.self node={child} />
+    ))}
+  </blockquote>
+)}
+{node.type === 'horizontalRule' && <hr class="my-6 border-slate-200" />}

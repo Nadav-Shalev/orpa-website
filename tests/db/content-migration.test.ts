@@ -47,9 +47,13 @@ async function translationPair() {
   return { documentId, he, en, h1 };
 }
 
-function insertPublishedTranslation(localeId: string, number: number, provenance: string | null) {
+async function insertPublishedTranslation(
+  localeId: string,
+  number: number,
+  provenance: string | null,
+) {
   const id = uid('rev');
-  return exec(
+  await exec(
     t.db,
     `INSERT INTO content_revisions (id, document_locale_id, revision_number, revision_type,
        snapshot_json, draft_version, translation_source_revision_id)
@@ -58,7 +62,8 @@ function insertPublishedTranslation(localeId: string, number: number, provenance
     localeId,
     number,
     provenance,
-  ).then(() => id);
+  );
+  return id;
 }
 
 describe('new columns', () => {

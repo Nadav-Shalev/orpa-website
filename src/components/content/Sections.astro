@@ -1,0 +1,63 @@
+---
+// Page sections (minimal ORPA-004 rendering; the visual design is ORPA-005). Each section carries
+// its stable id for future inline editing. Images are not rendered (media gate); the
+// practice-area and article lists and the contact block are filled in by ORPA-005.
+import type { Section } from '@/lib/content/schema';
+
+import ContentAction from './ContentAction.astro';
+import RichText from './RichText.astro';
+
+interface Props {
+  sections: readonly Section[];
+}
+
+const { sections } = Astro.props;
+---
+
+{sections.map((section) => (
+  <section class="mt-10" data-section-id={section.id} data-section-type={section.type}>
+    {section.type === 'hero' && (
+      <>
+        <h2 class="text-2xl font-bold">{section.heading}</h2>
+        {section.subheading && <p class="mt-2 text-lg text-slate-700">{section.subheading}</p>}
+        {section.action && <ContentAction action={section.action} />}
+      </>
+    )}
+    {(section.type === 'richText' || section.type === 'imageText') && (
+      <>
+        {section.heading && <h2 class="text-2xl font-bold">{section.heading}</h2>}
+        <div class="mt-4 space-y-4">
+          <RichText doc={section.body} />
+        </div>
+      </>
+    )}
+    {(section.type === 'practiceAreas' ||
+      section.type === 'latestArticles' ||
+      section.type === 'contact') && (
+      <>
+        {section.heading && <h2 class="text-2xl font-bold">{section.heading}</h2>}
+        {'intro' in section && section.intro && <p class="mt-2 text-slate-700">{section.intro}</p>}
+      </>
+    )}
+    {section.type === 'faq' && (
+      <>
+        {section.heading && <h2 class="text-2xl font-bold">{section.heading}</h2>}
+        {section.items.map((item) => (
+          <div class="mt-6" data-item-id={item.id}>
+            <h3 class="text-lg font-semibold">{item.question}</h3>
+            <div class="mt-2 space-y-4">
+              <RichText doc={item.answer} />
+            </div>
+          </div>
+        ))}
+      </>
+    )}
+    {section.type === 'callToAction' && (
+      <>
+        <h2 class="text-2xl font-bold">{section.heading}</h2>
+        {section.body && <p class="mt-2 text-slate-700">{section.body}</p>}
+        <ContentAction action={section.action} />
+      </>
+    )}
+  </section>
+))}

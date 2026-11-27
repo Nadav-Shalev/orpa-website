@@ -8,9 +8,11 @@ interface Props {
   locale: Locale;
   /** Locale-independent path of the current page. */
   path: string;
+  /** Published localized paths of a CMS page (see BaseLayout). */
+  routes?: Partial<Record<Locale, string>>;
 }
 
-const { locale, path } = Astro.props;
+const { locale, path, routes } = Astro.props;
 const t = getTranslator(locale);
 const currentPath = normalizePath(path);
 
@@ -40,6 +42,6 @@ const navItems = [
         ))}
       </ul>
     </nav>
-    <LanguageSwitcher locale={locale} path={path} />
+    <LanguageSwitcher locale={locale} path={path} routes={routes} />
   </div>
 </header>

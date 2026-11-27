@@ -5,6 +5,7 @@ import { ui } from '@/i18n/ui';
 import {
   getAlternateLinks,
   getDir,
+  getPublishedAlternateLinks,
   getTranslator,
   isLocale,
   localizePath,
@@ -87,5 +88,19 @@ describe('UI dictionaries', () => {
   it('use the confirmed brand names', () => {
     expect(getTranslator('he')('site.name')).toBe('ערפה דולב');
     expect(getTranslator('en')('site.name')).toBe('Orpa Dolev');
+  });
+});
+
+describe('getPublishedAlternateLinks (CMS pages, ORPA-004)', () => {
+  it('lists only published locales and x-default for the default locale', () => {
+    expect(getPublishedAlternateLinks({ he: '/he/אודות', en: '/en/about' })).toEqual([
+      { hreflang: 'he', href: '/he/אודות' },
+      { hreflang: 'en', href: '/en/about' },
+      { hreflang: 'x-default', href: '/he/אודות' },
+    ]);
+    expect(getPublishedAlternateLinks({ en: '/en/x' })).toEqual([
+      { hreflang: 'en', href: '/en/x' },
+    ]);
+    expect(getPublishedAlternateLinks({})).toEqual([]);
   });
 });

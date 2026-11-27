@@ -1,0 +1,42 @@
+---
+// A published CMS page: title, summary, categories, body, and sections. Receives content
+// objects (not database rows), so a future draft preview (ORPA-006) can reuse it.
+import type { Locale } from '@/i18n/config';
+import { getTranslator } from '@/i18n/utils';
+import type { DocumentType } from '@/lib/content/document-types';
+import type { Content } from '@/lib/content/schema';
+
+import RichText from './RichText.astro';
+import Sections from './Sections.astro';
+
+interface Props {
+  locale: Locale;
+  documentType: DocumentType;
+  content: Content;
+  categories: readonly { id: string; name: string }[];
+}
+
+const { locale, documentType, content, categories } = Astro.props;
+const t = getTranslator(locale);
+const summary = 'summary' in content ? content.summary : '';
+const body = 'body' in content ? content.body : null;
+const sections = 'sections' in content ? (content.sections ?? []) : [];
+---
+
+<article data-document-type={documentType}>
+  <h1 class="text-3xl font-bold">{content.title}</h1>
+  {summary && <p class="mt-4 text-lg text-slate-700">{summary}</p>}
+  {categories.length > 0 && (
+    <ul aria-label={t('content.categories')} class="mt-4 flex flex-wrap gap-2">
+      {categories.map((category) => (
+        <li class="rounded bg-slate-100 px-2 py-1 text-sm">{category.name}</li>
+      ))}
+    </ul>
+  )}
+  {body && (
+    <div class="mt-8 space-y-4">
+      <RichText doc={body} />
+    </div>
+  )}
+  {sections.length > 0 && <Sections sections={sections} />}
+</article>

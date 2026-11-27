@@ -18,6 +18,9 @@ export type RouteAccess = 'public' | 'sign-in' | 'enrollment' | 'protected';
 export const publicRoutes: ReadonlySet<string> = new Set([
   '/api/health',
   '/api/auth/[...all]',
+  // Published CMS pages (ORPA-004). The page serves only published, non-archived content and
+  // answers 404 for anything else (including non-locale prefixes) before touching the database.
+  '/[locale]/[...slug]',
   // Astro's built-in error routes.
   '/404',
   '/500',

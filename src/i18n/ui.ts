@@ -22,6 +22,11 @@ const he = {
   'demo.heading': 'רכיב אינטראקטיבי (בדיקה)',
   'demo.button': 'לחצו כאן',
   'demo.count': 'מספר לחיצות',
+  'content.notFound.title': 'הדף לא נמצא',
+  'content.notFound.body': 'הדף שחיפשתם אינו קיים או שאינו זמין כרגע.',
+  'content.unavailable.title': 'השירות אינו זמין כרגע',
+  'content.unavailable.body': 'אירעה תקלה זמנית. נסו שוב בעוד מספר דקות.',
+  'content.categories': 'קטגוריות',
 
   // Admin area (ORPA-003). Passed to the admin islands as props (getAdminLabels).
   'admin.title': 'ניהול האתר',
@@ -104,6 +109,12 @@ const en: Record<UiKey, string> = {
   'demo.heading': 'Interactive component (test)',
   'demo.button': 'Click me',
   'demo.count': 'Clicks',
+  'content.notFound.title': 'Page not found',
+  'content.notFound.body':
+    'The page you are looking for does not exist or is not available right now.',
+  'content.unavailable.title': 'Temporarily unavailable',
+  'content.unavailable.body': 'A temporary problem occurred. Please try again in a few minutes.',
+  'content.categories': 'Categories',
 
   'admin.title': 'Site administration',
   'admin.signIn.title': 'Sign in to site administration',

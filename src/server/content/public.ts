@@ -5,9 +5,10 @@
  * for documents that are not archived — never `draft_json`, checkpoints, approval data, or
  * revision lists. Unknown, unpublished, and archived content are indistinguishable (`null`).
  */
-import type { Locale } from '@/i18n/config';
+import { locales, type Locale } from '@/i18n/config';
 import type { DocumentType } from '@/lib/content/document-types';
-import { queryAll } from '@/server/db/query';
+import { parseStoredContent, type Content } from '@/lib/content/schema';
+import { queryAll, queryFirst } from '@/server/db/query';
 
 export interface PublishedCategory {
   id: string;
@@ -121,4 +122,72 @@ export async function listPublished(
     });
   }
   return items;
+}
+
+export interface PublishedPage {
+  documentId: string;
+  documentType: DocumentType;
+  locale: Locale;
+  routePath: string;
+  revisionId: string;
+  publishedAt: string;
+  content: Content;
+  /** Published routes of every locale of this document (canonical and hreflang). */
+  routes: Partial<Record<Locale, string>>;
+  categories: PublishedCategory[];
+}
+
+/** The published page at a canonical route path, or `null` (unknown, unpublished, or archived). */
+export async function getPublishedByRoute(
+  db: D1Database,
+  routePath: string,
+): Promise<PublishedPage | null> {
+  const row = await queryFirst<{
+    document_id: string;
+    locale: Locale;
+    route_path: string;
+    document_type: DocumentType;
+    revision_id: string;
+    published_at: string;
+    snapshot_json: string;
+    routes_json: string;
+  }>(
+    db,
+    `SELECT dl.document_id, dl.locale, dl.route_path, d.type AS document_type,
+            r.id AS revision_id, r.created_at AS published_at, r.snapshot_json,
+            (SELECT json_group_object(s.locale, s.route_path) FROM document_locales AS s
+              WHERE s.document_id = dl.document_id AND s.published_revision_id IS NOT NULL)
+              AS routes_json
+       FROM document_locales AS dl
+       JOIN documents AS d ON d.id = dl.document_id
+       JOIN content_revisions AS r ON r.id = dl.published_revision_id
+      WHERE dl.route_path = ? AND d.archived_at IS NULL`,
+    [routePath],
+  );
+  if (!row) return null;
+  const parsed = parseStoredContent(row.document_type, row.snapshot_json);
+  // Published snapshots are validated when written; an unreadable one is a server error.
+  if (!parsed) throw new Error('Unreadable published content');
+
+  const routes: Partial<Record<Locale, string>> = {};
+  const published = JSON.parse(row.routes_json) as Record<string, unknown>;
+  for (const locale of locales) {
+    const path = published[locale];
+    if (typeof path === 'string') routes[locale] = path;
+  }
+  const categoryIds =
+    row.document_type === 'article' && 'categoryIds' in parsed.content
+      ? parsed.content.categoryIds
+      : [];
+  return {
+    documentId: row.document_id,
+    documentType: row.document_type,
+    locale: row.locale,
+    routePath: row.route_path,
+    revisionId: row.revision_id,
+    publishedAt: row.published_at,
+    content: parsed.content,
+    routes,
+    categories: await activeCategories(db, row.locale, categoryIds),
+  };
 }

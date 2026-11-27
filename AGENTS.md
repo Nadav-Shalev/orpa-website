@@ -111,13 +111,17 @@ actually was.**
 - Keep `src/server/db/schema.ts`, `docs/DATABASE.md`, and the SQL `CHECK` value lists in sync;
   SQL locale values must match `src/i18n/config.ts` (tests enforce both).
 - **Always parameterized SQL** (`src/server/db/query.ts`); never interpolate values.
-- Only thin route files (`src/pages/api/**/*.ts`) and `src/middleware.ts` import
-  `cloudflare:workers`; server functions take `env: unknown` or `D1Database` so they stay testable
-  in Node.
+- Only thin route files (`src/pages/api/**/*.ts`), `src/middleware.ts`, and the on-demand public
+  CMS page `src/pages/[locale]/[...slug].astro` import `cloudflare:workers`; server functions take
+  `env: unknown` or `D1Database` so they stay testable in Node.
 - After changing `wrangler.jsonc` (bindings, compatibility date), run `npm run cf-typegen` and
   commit `worker-configuration.d.ts` (never edit it by hand).
 - Pages stay prerendered unless they truly need request-time data (`export const prerender =
-false` only where required).
+false` only where required). **CMS-backed public pages** render on demand through
+  `src/pages/[locale]/[...slug].astro` (owner-approved C1 hybrid, ORPA-004) with
+  `Cache-Control: no-store`; the paths of prerendered pages are reserved for CMS routes in
+  `src/lib/content/routes.ts` (a build-output test keeps the list exact). No edge HTML caching or
+  purging without a new owner decision.
 - **URL policy:** `/` → 302 `/he`; canonical URLs have no trailing slash; trailing-slash public
   page URLs → 301 via the locale-scoped rules in `src/integrations/trailing-slash-redirects.ts`.
   Never add generic/blanket redirect rules that would match `/api/*`.
@@ -147,6 +151,36 @@ false` only where required).
 - `src/server/auth/provisioning.ts` and `roles.ts` are loaded directly by Node: relative `.ts`
   imports only, no `@/` aliases, erasable TypeScript only.
 
+### Content engine rules (from ORPA-004)
+
+Specification: `docs/ORPA-004_PLAN.md`; behaviour: `docs/DATABASE.md` (autosave, checkpoints,
+publication, translation review, categories).
+
+- **Writes:** every content write is one `db.batch()` whose statements share one precondition
+  (the compare-and-set condition); statements that would invalidate it run last; dependent
+  statements (audit, `updated_at`, markers) are conditioned on the same precondition or on a new
+  row's id. The primary statement's `meta.changes` decides the outcome — zero changes is never a
+  success and never writes an audit event (owner clarification 3).
+- **Invariants:** published revisions are immutable new rows copied server-side from the stored
+  draft at the expected version; nothing publishes automatically; restoring creates a new draft
+  version; unarchiving never republishes; a route can change only before the locale's first
+  publication (`route_locked` afterwards, until redirect support exists); unpublish requires the
+  expected published revision.
+- **Public reads:** only `src/server/content/public.ts` serves visitors (published revision of a
+  non-archived document). Never read `draft_json`, checkpoints, or approval data for the public.
+- **Translations:** approval is bound to an exact draft version and a published source revision;
+  public freshness comes only from the immutable provenance of the published revision. The stored
+  status `ai_draft` means "review required" and never appears in API contracts.
+- **Content JSON:** validated with `astro/zod` (`src/lib/content/schema.ts`), stored as canonical
+  JSON. Additive changes keep `schemaVersion`; breaking changes bump `CONTENT_SCHEMA_VERSION` and
+  add an upgrader in `src/lib/content/upgrade.ts` — never delete an upgrader (revisions are
+  immutable).
+- **API:** new content endpoints go into `contentRoutes` (`src/server/content/handler.ts`) with a
+  permission, and into the matrix test in `tests/db/content-http.test.ts`.
+- **Rendering:** content is rendered by Astro components in `src/components/content/` (auto-escaped;
+  never `set:html`). Media references cannot be published until a media delivery solution exists
+  (temporary ORPA-004 gate); the renderer never outputs unresolved media.
+
 ### Internationalization & RTL
 
 - Locales are defined once in `src/i18n/config.ts` (`he` default, RTL; `en`, LTR) and imported by
@@ -171,10 +205,14 @@ item, and `lang`/`hreflang` on language links. Do not regress these.
 
 - `src/server/` — server-only code (DB, auth, email, secrets). Never import it from React
   components or client scripts (ESLint enforces this for `src/components/react/**`).
-- `src/lib/` — code shared by server and browser (no server imports), e.g. the auth contract.
+- `src/lib/` — code shared by server and browser (no server imports; ESLint-enforced), e.g. the
+  auth contract and `src/lib/content/` (content model, validation, routes, API contract).
 - `src/pages/api/` — on-demand API endpoints (`export const prerender = false`), run in the Worker.
 - `src/integrations/` — build-time Astro integrations (Node only, never shipped to the Worker).
-- `src/components/ui/` — reusable Astro UI; `src/components/react/` — interactive React islands.
+- `src/components/ui/` — reusable Astro UI; `src/components/content/` — renderers for published
+  CMS content; `src/components/react/` — interactive React islands.
+- `src/server/content/` — the content engine (API handler, drafts, revisions, publishing,
+  translations, categories, public reads).
 - `src/admin/pages/` — admin pages (on demand, injected); `src/components/react/admin/` — admin
   islands.
 - `migrations/` — D1 schema migrations; `db/` — development seed and inspection queries;

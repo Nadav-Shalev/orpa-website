@@ -1,0 +1,17 @@
+---
+// Renders allowlisted rich text (src/lib/content/rich-text.ts) with auto-escaping Astro
+// components. Never uses set:html; unknown nodes render nothing.
+import type { RichTextDoc } from '@/lib/content/rich-text';
+
+import RichTextBlock from './RichTextBlock.astro';
+
+interface Props {
+  doc: RichTextDoc;
+}
+
+const { doc } = Astro.props;
+---
+
+{doc.content.map((node) => (
+  <RichTextBlock node={node} />
+))}

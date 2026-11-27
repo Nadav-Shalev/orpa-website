@@ -4,7 +4,13 @@ import '@/styles/global.css';
 import SiteFooter from '@/components/ui/SiteFooter.astro';
 import SiteHeader from '@/components/ui/SiteHeader.astro';
 import type { Locale } from '@/i18n/config';
-import { getAlternateLinks, getDir, getTranslator, localizePath } from '@/i18n/utils';
+import {
+  getAlternateLinks,
+  getDir,
+  getPublishedAlternateLinks,
+  getTranslator,
+  localizePath,
+} from '@/i18n/utils';
 
 interface Props {
   locale: Locale;
@@ -13,9 +19,18 @@ interface Props {
   /** Page title; the site name is appended. Omit on the home page. */
   title?: string;
   description?: string;
+  /**
+   * CMS pages (ORPA-004): the published path of each locale (paths may differ per locale). When
+   * given, canonical and hreflang list exactly these paths and the language switcher links to
+   * them, or to the other locale's home when that translation is not published. Static pages omit
+   * it (same path in every locale).
+   */
+  routes?: Partial<Record<Locale, string>>;
+  /** Adds `<meta name="robots" content="noindex">`. */
+  noindex?: boolean;
 }
 
-const { locale, path, title, description } = Astro.props;
+const { locale, path, title, description, routes, noindex = false } = Astro.props;
 const t = getTranslator(locale);
 
 const siteName = t('site.name');
@@ -24,6 +39,8 @@ const metaDescription = description ?? t('site.description');
 
 // Absolute URLs when `site` is configured (always in builds); relative otherwise (e.g. tests).
 const absolute = (href: string) => (Astro.site ? new URL(href, Astro.site).href : href);
+const canonical = routes ? routes[locale] : localizePath(locale, path);
+const alternates = routes ? getPublishedAlternateLinks(routes) : getAlternateLinks(path);
 ---
 
 <!doctype html>
@@ -33,9 +50,10 @@ const absolute = (href: string) => (Astro.site ? new URL(href, Astro.site).href 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{pageTitle}</title>
     <meta name="description" content={metaDescription} />
+    {noindex && <meta name="robots" content="noindex" />}
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="canonical" href={absolute(localizePath(locale, path))} />
-    {getAlternateLinks(path).map(({ hreflang, href }) => (
+    {canonical && <link rel="canonical" href={absolute(canonical)} />}
+    {alternates.map(({ hreflang, href }) => (
       <link rel="alternate" hreflang={hreflang} href={absolute(href)} />
     ))}
   </head>
@@ -46,7 +64,7 @@ const absolute = (href: string) => (Astro.site ? new URL(href, Astro.site).href 
     >
       {t('a11y.skipToContent')}
     </a>
-    <SiteHeader locale={locale} path={path} />
+    <SiteHeader locale={locale} path={path} routes={routes} />
     <main
       id="main-content"
       tabindex="-1"

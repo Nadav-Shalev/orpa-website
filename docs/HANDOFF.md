@@ -758,6 +758,36 @@ RESTRICT` (default NULL) works on the STRICT tables; the CHECK and the foreign k
   he/en independence, archived categories hidden, unpublished/archived articles excluded,
   publishing to an archived category refused.
 
+### Step 10 — minimal public CMS delivery (C1 hybrid)
+
+- **Route** `src/pages/[locale]/[...slug].astro` (`prerender = false`, imports `env` like the API
+  routes): validates locale + path before any DB access (`routePathFromParams`), reads only
+  `getPublishedByRoute` (published revision of a non-archived document), renders with
+  `BaseLayout` + `src/components/content/ContentPage.astro`; `Cache-Control: no-store` on every
+  response it produces; identical localized 404 (noindex) for unknown / unpublished / archived;
+  503 with `Retry-After` if D1 fails (error name logged only). `'/[locale]/[...slug]'` is in
+  `publicRoutes` (`src/server/auth/access.ts`). Prerendered `index.astro` / `about.astro` still
+  win for `/he`, `/en`, `/he/about`, `/en/about` (reserved for CMS routes; build test).
+- **Renderers** (`src/components/content/`): `RichText` → `RichTextBlock` (recursive) →
+  `RichTextInline` / `Marked`, `Sections`, `ContentAction`, `ContentPage`. Auto-escaped, no
+  `set:html`, links re-checked with `isSafeHref` (`rel="noopener noreferrer"` for external),
+  images and media never rendered (media gate), sections carry `data-section-id` for future
+  inline editing. Practice-area / article lists and the contact block render only their heading
+  and intro (filled in by ORPA-005).
+- **Layout:** `BaseLayout` gained `routes` (published localized paths → canonical, hreflang via
+  `getPublishedAlternateLinks`, language switcher with fallback to the other locale's home) and
+  `noindex`; static pages are unchanged (prop omitted). New UI strings `content.*` (he + en).
+- **Tests:** component `tests/components/content/ContentPage.test.ts` (escaping, nodes/marks,
+  links, media never rendered, sections, categories, layout canonical/hreflang/noindex), unit
+  (`getPublishedAlternateLinks`, route classification incl. the public pattern), build (prerendered
+  pages = reserved routes; no content-engine code in `dist/client`), runtime
+  `tests/runtime/content.test.ts` on `astro preview` with a temp D1 and a CLI-created editor
+  (`accounts.content` added to the runtime harness): anonymous 401, cross-origin 403, drafts never
+  public, **publish visible on the next request** with `no-store`, newer draft not visible until
+  published, route lock, approved English translation with correct hreflang/switcher, archive →
+  404 / unarchive → still 404 / explicit publish → 200, Hebrew slug, trailing-slash 301,
+  non-locale 404s, static pages and `/_astro/*` keep their cache headers.
+
 ### Progress log
 
 - 2026-11-26 — Baseline verify passed; `docs/FRONTEND_GUIDELINES.md` created and required by
@@ -826,6 +856,7 @@ actually implemented and verified, milestone by milestone.
 | 7. Publishing, unpublishing, archive, routes | done             | see `git log` | `npm run verify` exit 0 (237 / 242 / 22 / 27)                                             |
 | 8. Translation approval and provenance       | done             | see `git log` | `npm run verify` exit 0 (237 / 257 / 22 / 27)                                             |
 | 9. Categories and versioned assignments      | done             | see `git log` | `npm run verify` exit 0 (237 / 264 / 22 / 27)                                             |
+| 10. Public delivery (C1)                     | done             | see `git log` | `npm run verify` exit 0 (248 / 264 / 24 / 39)                                             |
 
 ### Progress log
 

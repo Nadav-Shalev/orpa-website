@@ -40,6 +40,7 @@ describe('route classification (deny by default)', () => {
   it.each([
     ['/api/health', 'public'],
     ['/api/auth/[...all]', 'public'],
+    ['/[locale]/[...slug]', 'public'],
     ['/404', 'public'],
     ['/admin/login', 'sign-in'],
     ['/admin/2fa', 'sign-in'],
@@ -75,6 +76,7 @@ describe('route classification (deny by default)', () => {
       )
       .map((path) => `/${path}`);
     expect(onDemand.sort()).toEqual([
+      '/[locale]/[...slug]',
       '/api/admin/access-check',
       '/api/admin/content/[...path]',
       '/api/auth/[...all]',
@@ -85,6 +87,8 @@ describe('route classification (deny by default)', () => {
     expect(routeAccess('/api/admin/access-check')).toBe('protected');
     // ORPA-004 content API: protected by default (full session + same-origin writes).
     expect(routeAccess('/api/admin/content/[...path]')).toBe('protected');
+    // ORPA-004 published CMS pages: public on purpose (published, non-archived content only).
+    expect(routeAccess('/[locale]/[...slug]')).toBe('public');
 
     // Injected admin pages: exactly sign-in, challenge, enrollment, and the protected home.
     expect(adminRoutes.map(({ pattern }) => [pattern, routeAccess(pattern)])).toEqual([

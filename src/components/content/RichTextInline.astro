@@ -1,0 +1,38 @@
+---
+// Inline rich text: text with bold / italic / underline marks and safe links, and line breaks.
+// Link targets are checked again here (defense in depth); an unsafe link renders as plain text.
+import { isSafeHref, type InlineNode, type Mark } from '@/lib/content/rich-text';
+
+import Marked from './Marked.astro';
+
+interface Props {
+  nodes: readonly InlineNode[];
+}
+
+const { nodes } = Astro.props;
+
+type Style = 'bold' | 'italic' | 'underline';
+const styles = (marks?: readonly Mark[]): Style[] =>
+  (marks ?? []).flatMap((mark) => (mark.type === 'link' ? [] : [mark.type]));
+const linkOf = (marks?: readonly Mark[]): string | null => {
+  const link = marks?.find((mark) => mark.type === 'link');
+  return link && link.type === 'link' && isSafeHref(link.attrs.href) ? link.attrs.href : null;
+};
+const isExternal = (href: string) => /^https?:/i.test(href);
+---
+
+{nodes.map((node) => {
+  if (node.type === 'hardBreak') return <br />;
+  const href = linkOf(node.marks);
+  return href ? (
+    <a
+      href={href}
+      rel={isExternal(href) ? 'noopener noreferrer' : undefined}
+      class="underline underline-offset-4"
+    >
+      <Marked text={node.text} marks={styles(node.marks)} />
+    </a>
+  ) : (
+    <Marked text={node.text} marks={styles(node.marks)} />
+  );
+})}

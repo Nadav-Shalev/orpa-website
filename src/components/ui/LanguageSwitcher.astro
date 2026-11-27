@@ -6,10 +6,17 @@ interface Props {
   locale: Locale;
   /** Locale-independent path of the current page; each link points to the same page. */
   path: string;
+  /**
+   * Published localized paths of a CMS page: each link points to that locale's version, or to the
+   * locale's home when that version is not published.
+   */
+  routes?: Partial<Record<Locale, string>>;
 }
 
-const { locale, path } = Astro.props;
+const { locale, path, routes } = Astro.props;
 const t = getTranslator(locale);
+const hrefFor = (target: Locale) =>
+  routes ? (routes[target] ?? localizePath(target)) : localizePath(target, path);
 ---
 
 <nav aria-label={t('languageSwitcher.label')}>
@@ -17,7 +24,7 @@ const t = getTranslator(locale);
     {locales.map((target) => (
       <li>
         <a
-          href={localizePath(target, path)}
+          href={hrefFor(target)}
           hreflang={target}
           lang={target}
           aria-current={target === locale ? 'page' : undefined}

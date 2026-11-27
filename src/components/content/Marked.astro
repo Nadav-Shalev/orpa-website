@@ -1,0 +1,26 @@
+---
+// Text wrapped in its formatting marks, one element per mark (recursive).
+interface Props {
+  text: string;
+  marks: readonly ('bold' | 'italic' | 'underline')[];
+}
+
+const { text, marks } = Astro.props;
+const [first, ...rest] = marks;
+---
+
+{first === 'bold' ? (
+  <strong>
+    <Astro.self text={text} marks={rest} />
+  </strong>
+) : first === 'italic' ? (
+  <em>
+    <Astro.self text={text} marks={rest} />
+  </em>
+) : first === 'underline' ? (
+  <u>
+    <Astro.self text={text} marks={rest} />
+  </u>
+) : (
+  text
+)}

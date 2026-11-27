@@ -1,0 +1,22 @@
+---
+// A call-to-action link from content. Unsafe or empty targets render nothing.
+import { isSafeHref } from '@/lib/content/rich-text';
+import type { ContentAction } from '@/lib/content/schema';
+
+interface Props {
+  action: ContentAction;
+}
+
+const { action } = Astro.props;
+const href = isSafeHref(action.href) ? action.href : null;
+---
+
+{href && action.label && (
+  <a
+    href={href}
+    rel={/^https?:/i.test(href) ? 'noopener noreferrer' : undefined}
+    class="mt-4 inline-block rounded bg-slate-900 px-4 py-2 text-white"
+  >
+    {action.label}
+  </a>
+)}

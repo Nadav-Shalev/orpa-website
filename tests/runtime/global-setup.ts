@@ -18,7 +18,7 @@ declare module 'vitest' {
   export interface ProvidedContext {
     baseUrl: string;
     /** Fake accounts in the temporary database (random passwords, this run only). */
-    accounts: Record<'admin' | 'editor' | 'interrupted', RuntimeAccount>;
+    accounts: Record<'admin' | 'editor' | 'interrupted' | 'content', RuntimeAccount>;
   }
 }
 
@@ -105,6 +105,8 @@ function createDatabase(persistDir: string, env: NodeJS.ProcessEnv) {
     admin: account('admin', 'admin'),
     editor: account('editor', 'editor'),
     interrupted: account('interrupted', 'admin'),
+    // ORPA-004 content end-to-end tests (tests/runtime/content.test.ts).
+    content: account('content', 'editor'),
   };
 }
 

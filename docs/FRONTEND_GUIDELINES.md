@@ -77,8 +77,12 @@ note gaps in `docs/HANDOFF.md` instead.
   raw server error text.
 - No redundant requests: do not re-fetch what the page already rendered; no polling without a
   documented reason.
-- Autosave (ORPA-004+): debounce, show "saving / saved / failed" state, never lose the user's
-  input on failure, and use compare-and-increment versions to detect conflicts.
+- Autosave (contract: `src/lib/content/api.ts`, behaviour: `docs/DATABASE.md` → "Autosave and
+  idempotency"): debounce 1–2 s; **one write in flight per locale**; show "saving / saved / failed"
+  state; show "saved" only after a 200 whose `draftVersion` matches; after an unknown outcome
+  (network error), retry the **identical** request (same `saveId`, `baseVersion`, content) before
+  sending anything newer; retry only network errors / 5xx / 429 (honour `Retry-After`); never
+  auto-retry 409 / 422 — show the conflict and let the user decide; never lose the user's input.
 
 ## 7. Security (browser side)
 
@@ -88,10 +92,12 @@ note gaps in `docs/HANDOFF.md` instead.
   `src/server/auth/`). Hiding a button is never access control; never trust a role or permission
   sent by the browser.
 - Session cookies are HttpOnly, `SameSite=Strict`, and `Secure` on https; client code never reads
-  them. State-changing requests are same-origin `POST`s with `Content-Type: application/json`;
-  the server checks `Origin` (CSRF). Do not add `?next=`/redirect parameters that the server
+  them. State-changing requests are same-origin non-GET requests (`POST`, `PUT`, `PATCH`) with
+  `Content-Type: application/json`; the server checks `Origin` (CSRF). Do not add `?next=`/redirect parameters that the server
   follows blindly.
-- Never use `dangerouslySetInnerHTML` / `set:html` with untrusted content.
+- Never use `dangerouslySetInnerHTML` / `set:html` with untrusted content. CMS content is
+  rendered by the Astro components in `src/components/content/` (rich text from an allowlist,
+  links re-checked, no media output until media delivery exists).
 - Pages that show private data send `Cache-Control: no-store` (the admin middleware does this).
 
 ## 8. Accessibility (baseline from ORPA-001 — never regress)

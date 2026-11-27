@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { locales } from '../../src/i18n/config';
+import { reservedRoutePaths } from '../../src/lib/content/routes';
 
 // Checks the real production output. Run `npm run build` first (`npm run verify` does both in
 // order). With the Cloudflare adapter, static files live in dist/client/ and the Worker in
@@ -134,6 +135,36 @@ describe('authentication data stays out of public assets (dist/client)', () => {
       const source = readFileSync(file, 'utf8');
       expect(source, file).not.toMatch(/BETTER_AUTH_SECRET|better-auth|symmetricEncrypt|scrypt/);
       expect(source, file).not.toMatch(/auth_sessions|auth_two_factors|hashPassword/);
+    }
+  });
+});
+
+describe('content engine output (ORPA-004)', () => {
+  const clientDir = fileURLToPath(client);
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else files.push(path);
+    }
+  };
+  walk(clientDir);
+  const names = files.map((file) => file.slice(clientDir.length).replace(/\\/g, '/'));
+
+  it('prerenders exactly the routes reserved for static pages; CMS pages render on demand', () => {
+    const pages = names
+      .filter((name) => name.endsWith('.html'))
+      .map((name) => `/${name.replace(/^\//, '').replace(/\.html$/, '')}`);
+    expect(pages.sort()).toEqual([...reservedRoutePaths].sort());
+  });
+
+  it('ships no content-engine server code to the browser', () => {
+    for (const file of files.filter((name) => /\.(m?js)$/.test(name))) {
+      const source = readFileSync(file, 'utf8');
+      expect(source, file).not.toMatch(
+        /content_revisions|draft_json|handleContentRequest|getPublishedByRoute/,
+      );
     }
   });
 });
