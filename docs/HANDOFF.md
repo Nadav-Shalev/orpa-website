@@ -728,6 +728,24 @@ RESTRICT` (default NULL) works on the STRICT tables; the CHECK and the foreign k
   restore-then-publish of the previously live revision, route CAS / concurrent edits / lock after
   publish, unpublish, and archive / publish-vs-route race / reserved / taken / invalid).
 
+### Step 8 — translation approval and publication provenance
+
+- `src/server/content/translations.ts`: `approveTranslation`, `detachTranslation`,
+  `applyTranslationDraft` (server hook for a future provider; reuses `replaceDraft`). Routes
+  `POST locales/:id/translation/approve|detach` (`translations.review`). Behaviour:
+  `docs/DATABASE.md` → "Translation review in the content API".
+- API responses expose `translation.review.state` (`required` / `approved`),
+  `draftSourceIsCurrent`, and `translation.published.isOutdated` (same rule as the
+  `published_translation_freshness` view); `ai_draft` never appears in responses (tested).
+- Tests: `tests/db/content-translations.test.ts` (17): copy start, publish blocked before review,
+  exact-version approval (+ idempotency, audit once), `source_changed`, edit after approval →
+  re-approval required with the live revision unchanged, approval vs autosave race never
+  publishes unreviewed content, legacy `approved` row fails closed, the owner's **H5/E3/H6
+  scenario through the API**, re-approval without content change, `translation_outdated`
+  acknowledgement, unchanged source republish keeps freshness, detach, restore of a published
+  translation revision restores its source linkage, `not_translation`, and the provider hook
+  (manual edits preserved in `before_translation`, replay, conflict, validation).
+
 ### Progress log
 
 - 2026-11-26 — Baseline verify passed; `docs/FRONTEND_GUIDELINES.md` created and required by
@@ -794,6 +812,7 @@ actually implemented and verified, milestone by milestone.
 | 5. Drafts, concurrency, checkpoints          | done             | see `git log` | `npm run verify` exit 0 (237 / 211 / 22 / 27)                                             |
 | 6. Revision history and restore              | done             | see `git log` | `npm run verify` exit 0 (237 / 221 / 22 / 27)                                             |
 | 7. Publishing, unpublishing, archive, routes | done             | see `git log` | `npm run verify` exit 0 (237 / 242 / 22 / 27)                                             |
+| 8. Translation approval and provenance       | done             | see `git log` | `npm run verify` exit 0 (237 / 257 / 22 / 27)                                             |
 
 ### Progress log
 

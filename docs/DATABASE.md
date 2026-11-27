@@ -240,6 +240,30 @@ the **current draft**, so this view answers a draft question and is also availab
 published translation revision: approving a new draft against a newer source revision leaves the
 live translation outdated until that draft is published (owner correction, 2026-11-27).
 
+### Translation review in the content API (ORPA-004)
+
+`src/server/content/translations.ts`:
+
+- **Start:** `POST documents/{id}/locales` with `translation: { sourceLocale, mode }` — the new
+  locale is "review required", linked to the source's current published revision (`copy` seeds
+  the draft with the source snapshot).
+- **Approve** (`translations.review`): `{ expectedDraftVersion, sourceRevisionId }`, CAS on the
+  draft version and on "source's current published revision = `sourceRevisionId`"
+  (`409 draft_conflict` / `source_changed`); writes the approval tuple and the draft linkage.
+- **Edit:** any draft replacement (autosave, restore, translation hook) moves `draft_version` →
+  the approval no longer matches → publishing returns `409 translation_review_required`; the live
+  revision is untouched.
+- **Publish:** records `content_revisions.translation_source_revision_id` = the approved source.
+  If that source is no longer the source's published revision, publishing requires
+  `allowOutdatedTranslation: true` (`409 translation_outdated` otherwise). Re-approving an
+  unchanged draft against a newer source and publishing creates a new revision with the new
+  provenance.
+- **Detach:** back to `original` (source and approval cleared; live provenance stays until a new
+  revision is published).
+- **Provider hook (no endpoint, no provider):** `applyTranslationDraft` replaces the draft only on
+  an explicit human action, keeps the previous draft in a `before_translation` checkpoint, and
+  leaves the result "review required".
+
 ## Commands (all local)
 
 | Command                                | What it does                                                                    |

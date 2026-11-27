@@ -12,9 +12,10 @@ import type { z } from 'astro/zod';
 
 import {
   CONTENT_API_BASE,
-  createDocumentRequest,
+  approveTranslationRequest,
   changeRouteRequest,
   checkpointRequest,
+  createDocumentRequest,
   createLocaleRequest,
   emptyRequest,
   publishRequest,
@@ -54,6 +55,7 @@ import {
   parseRevisionListQuery,
   restoreRevision,
 } from './revisions';
+import { approveTranslation, detachTranslation } from './translations';
 import { fail, type ContentContext, type Result } from './result';
 
 export type ContentMethod = 'GET' | 'POST' | 'PUT' | 'PATCH';
@@ -155,6 +157,20 @@ export const contentRoutes: readonly ContentRoute[] = [
     restoreRequest,
     (ctx, body) =>
       restoreRevision(ctx, ctx.params.localeId ?? '', ctx.params.revisionId ?? '', body),
+  ),
+  write(
+    'POST',
+    'locales/:localeId/translation/approve',
+    'translations.review',
+    approveTranslationRequest,
+    (ctx, body) => approveTranslation(ctx, ctx.params.localeId ?? '', body),
+  ),
+  write(
+    'POST',
+    'locales/:localeId/translation/detach',
+    'translations.review',
+    emptyRequest,
+    (ctx) => detachTranslation(ctx, ctx.params.localeId ?? ''),
   ),
 ];
 
