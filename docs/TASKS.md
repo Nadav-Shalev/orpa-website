@@ -11,7 +11,7 @@ Status values: **Not Started / In Progress / Blocked / Partial / Completed**.
 | ORPA-001 | Project Foundation               | Completed   | —              |
 | ORPA-002 | Cloudflare Runtime & Database    | Completed   | ORPA-001       |
 | ORPA-003 | Authentication & Authorization   | Completed   | ORPA-002       |
-| ORPA-004 | Content Management Engine        | Not Started | ORPA-002, 003  |
+| ORPA-004 | Content Management Engine        | In Progress | ORPA-002, 003  |
 | ORPA-005 | Public Website                   | Not Started | ORPA-004       |
 | ORPA-006 | Admin Dashboard & Inline Editing | Not Started | ORPA-003, 004  |
 | ORPA-007 | Integrations & Wix Migration     | Not Started | ORPA-004, 005  |
@@ -370,18 +370,47 @@ Details: HANDOFF → Open Issues & Blockers and Authentication → Security limi
 
 ## ORPA-004 — Content Management Engine
 
-**Status:** Not Started · **Dependencies:** ORPA-002, ORPA-003
+**Status:** In Progress (implementation authorized by the owner on 2026-11-27) ·
+**Dependencies:** ORPA-002, ORPA-003
+**Specification:** [`docs/ORPA-004_PLAN.md`](ORPA-004_PLAN.md) — the approved plan (Revision 2 +
+final clarifications) is authoritative. Scope changes against the original draft checklist (owner
+decisions): R2 uploads/media library and AI translation generation are **deferred**; ORPA-004
+delivers media _references_ (with a publish gate) and the translation review/freshness state only.
 
-- [ ] Content model for pages and articles (per-language)
-- [ ] Draft autosave, manual publish, independent publishing per page and language
-- [ ] Revision history and periodic recovery snapshots
-- [ ] Archive / restore
-- [ ] Tiptap rich-text storage format
-- [ ] AI-assisted English translation drafts requiring human approval
-- [ ] Media uploads to R2
+### Milestones (one local commit per verified milestone, no push)
 
-**Acceptance criteria (draft):** draft→publish lifecycle works per language; revisions
-restorable. **Tests:** lifecycle tests. **Verification results:** — **Outstanding issues:** —
+- [x] 0. Baseline verification, documentation, approved plan preserved
+- [ ] 1. Public routing + D1 batch semantics spike (throwaway, findings in HANDOFF)
+- [ ] 2. Shared content schemas, validators, and contracts (`src/lib/content/`)
+- [ ] 3. Additive migration `0003_content_engine.sql` + seed + schema mirror
+- [ ] 4. Secure content API skeleton and document operations
+- [ ] 5. Draft saving, concurrency, and checkpoints
+- [ ] 6. Revision history and restoration
+- [ ] 7. Publishing, unpublishing, archiving, and route protection
+- [ ] 8. Translation approval and publication provenance
+- [ ] 9. Category management and versioned assignments
+- [ ] 10. Minimal public CMS delivery (C1 hybrid)
+- [ ] 11. Final verification and documentation close-out
+
+### Acceptance criteria
+
+See `docs/ORPA-004_PLAN.md` §15 (ticked here only when verified):
+
+- [ ] Safe document creation and editing; he/en locales independent
+- [ ] Autosave concurrency protection and reliable retries (replay, conflicts, key reuse)
+- [ ] Explicit publication without a build or deployment; independent he/en publication
+- [ ] Immutable revision history, checkpoints with retention, restoration
+- [ ] Version-bound translation approval; published freshness from immutable provenance
+- [ ] Safe archival and recovery (unarchive never republishes)
+- [ ] Route changes only before first publication, with optimistic concurrency
+- [ ] Category assignments respect publication boundaries
+- [ ] Server-side permission enforcement on every endpoint; failed CAS never succeeds or audits
+- [ ] End-to-end HTTP tests against the local Workers + D1 runtime
+- [ ] `npm run verify` passing; local DB inspect/verify clean; docs updated; clean tree
+
+**Verification results:** baseline before any ORPA-004 change (2026-11-27, `072630a`):
+`npm run verify` exit 0 — unit + component 201/201, D1 152/152, build-output 22/22, runtime 27/27,
+`astro check` 0 errors. **Outstanding issues:** —
 
 ## ORPA-005 — Public Website
 
@@ -393,6 +422,11 @@ restorable. **Tests:** lifecycle tests. **Verification results:** — **Outstand
 - [ ] SEO: metadata, hreflang, sitemap, structured data
 - [ ] Accessibility audit (Israeli Standard IS 5568 / WCAG 2.x AA)
 - [ ] Remove ORPA-001 placeholder content and `ReactIslandDemo`
+- [ ] Home/about cutover to the CMS (two-phase plan in `docs/ORPA-004_PLAN.md` §3)
+- [ ] **Media dependency (owner, 2026-11-27):** production-quality public pages with images need
+      an operational media delivery solution (R2 uploads + delivery) before ORPA-005 is completed.
+      **Reassess before ORPA-005 implementation starts** whether media must be built earlier;
+      ORPA-004 blocks publishing any media reference (temporary gate).
 
 **Acceptance criteria (draft):** responsive, accessible, bilingual pages rendered from CMS data.
 **Tests:** component + e2e. **Verification results:** — **Outstanding issues:** —

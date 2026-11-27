@@ -1,7 +1,8 @@
 # HANDOFF.md — Project State & Continuity
 
-> Main source of truth for the current project state. **Last updated: 2026-11-26**, at the end of
-> ORPA-003. If anything here disagrees with the repository, trust the repository and fix this file.
+> Main source of truth for the current project state. **Last updated: 2026-11-27**, during
+> ORPA-004 (implementation in progress). If anything here disagrees with the repository, trust the
+> repository and fix this file.
 
 ---
 
@@ -140,8 +141,12 @@ R2 (ORPA-004), Tiptap (ORPA-004/006), email delivery provider (ORPA-007), transl
   Implementation commit **`0c52ca0`** (`feat: ORPA-003 authentication and authorization`); the
   documentation-closure commit follows it (`git log --oneline`). Local development only: nothing
   pushed, nothing deployed, no remote Cloudflare resources.
-- **Next milestone:** ORPA-004 — Content Management Engine. **ORPA-004 has NOT started**, has no
-  approved plan, and must not be started without explicit owner instruction (see Next Steps).
+- **Active milestone: ORPA-004 — Content Management Engine: IN PROGRESS.** The plan (Revision 2 +
+  four final clarifications) was approved and implementation authorized by the owner on
+  2026-11-27. The approved plan is preserved verbatim in **`docs/ORPA-004_PLAN.md`** — it is the
+  functional specification; milestone progress is tracked in `docs/TASKS.md` → ORPA-004 and in
+  "ORPA-004 progress" below. Baseline before any change: `npm run verify` exit 0 (201 / 152 / 22 /
+  27 tests) on `072630a`.
 - **Not production-ready:** the release gates under Open Issues & Blockers → "Open production /
   release risks" are deliberately still open.
 - **ORPA-003 verification summary:** `npm run verify` passed (exit 0): unit + component 201/201,
@@ -642,6 +647,23 @@ preview` covered by `test:runtime`. Local `.wrangler` database reset with both m
   successfully (Authentication → Owner manual acceptance). Documentation-only closure; no code
   changed after `0c52ca0`.
 
+## ORPA-004 progress (Content Management Engine)
+
+Specification: `docs/ORPA-004_PLAN.md` (approved 2026-11-27). This section records what is
+actually implemented and verified, milestone by milestone.
+
+| Milestone                         | State | Commit        | Verification                                           |
+| --------------------------------- | ----- | ------------- | ------------------------------------------------------ |
+| 0. Baseline, docs, plan preserved | done  | see `git log` | baseline `npm run verify` exit 0 (201 / 152 / 22 / 27) |
+
+### Progress log
+
+- 2026-11-27 — Owner approved the ORPA-004 plan (Revision 2 + final clarifications: safe
+  concurrent unpublish with `expectedPublishedRevisionId`, route updates with `expectedRoutePath`,
+  CAS writes that never succeed/audit on zero changes, media milestone dependency). Baseline
+  `npm ci` was not re-run: `npm ls --depth=0` matched `package-lock.json` (only the two known
+  optional "extraneous" WASM packages). Baseline `npm run verify` exit 0.
+
 ## Environment & Setup
 
 - **Requirements:** Windows 10/11, Node.js 24 LTS (≥ 24.16), npm 11, Git. No external services,
@@ -774,6 +796,11 @@ ORPA-002 results, 2026-11-26, Windows 11, Node 24.22.3 (ORPA-001 results: `docs/
   6. **Production secrets, account provisioning, monitoring, and deployment** remain pending
      (ORPA-008, with owner approval).
   7. **Full accessibility review, including screen-reader testing,** remains a pre-release task.
+- **Media dependency (owner, 2026-11-27):** ORPA-004 blocks publishing any media reference (no
+  R2 and no delivery route exist; a `media_assets` row alone does not prove an image can be
+  served). Production-quality public pages with images require an operational media delivery
+  solution (R2 uploads + delivery) **before ORPA-005 is completed**; **before ORPA-005
+  implementation starts, reassess** whether media must be implemented earlier than scheduled.
 - **Decisions requiring owner input:**
   - **Cloudflare Workers plan before production (ORPA-003 finding).** Password hashing (Better
     Auth scrypt, N=16384/r=16/p=1) costs ≈ 62 ms CPU per sign-in attempt locally — above the
@@ -813,9 +840,9 @@ ORPA-002 results, 2026-11-26, Windows 11, Node 24.22.3 (ORPA-001 results: `docs/
 
 - **ORPA-003:** closed — nothing remains to do for it (release gates are listed under Open
   Issues & Blockers).
-- **Next planned milestone:** ORPA-004 — Content Management Engine. **Not started; no plan has
-  been written or approved.** The next session is dedicated to _planning_ ORPA-004, subject to
-  owner review and approval. Do not implement anything before that approval.
+- **ORPA-004 is in progress** — follow `docs/ORPA-004_PLAN.md` milestone by milestone (§12) and
+  the status in `docs/TASKS.md` → ORPA-004. Stop after ORPA-004 and wait for owner acceptance; do
+  not start ORPA-005.
 - **Before proposing an ORPA-004 plan, the next agent must inspect:**
   1. the **existing schema** — `docs/DATABASE.md` and `migrations/0001_initial_schema.sql`
      (documents, locales, revisions, translations, media, categories, settings, audit trail) and
