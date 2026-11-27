@@ -135,12 +135,18 @@ R2 (ORPA-004), Tiptap (ORPA-004/006), email delivery provider (ORPA-007), transl
 
 ## Current Development State
 
-- **Current task:** ORPA-003 — Authentication & Authorization (approved by the owner on
-  2026-11-26 with adjustments — see "Authentication (ORPA-003)" below).
-- **Status:** **Completed** — implementation and automated verification done on 2026-11-26
-  (see "Authentication (ORPA-003)" and Verification & Quality). Awaiting owner review, including
-  the **manual browser checks** listed under Authentication → Manual checks (no browser was
-  available to the agent). Baseline `npm run verify` on `1dfd62a` passed before any change.
+- **Current milestone:** **ORPA-003 — Authentication & Authorization: COMPLETED.**
+  Implementation, automated verification, and owner manual acceptance passed (closed 2026-11-27).
+  Implementation commit **`0c52ca0`** (`feat: ORPA-003 authentication and authorization`); the
+  documentation-closure commit follows it (`git log --oneline`). Local development only: nothing
+  pushed, nothing deployed, no remote Cloudflare resources.
+- **Next milestone:** ORPA-004 — Content Management Engine. **ORPA-004 has NOT started**, has no
+  approved plan, and must not be started without explicit owner instruction (see Next Steps).
+- **Not production-ready:** the release gates under Open Issues & Blockers → "Open production /
+  release risks" are deliberately still open.
+- **ORPA-003 verification summary:** `npm run verify` passed (exit 0): unit + component 201/201,
+  D1 152/152, build-output 22/22, runtime 27/27; `astro check` 0/0/0; `npm audit` 0
+  vulnerabilities. Owner browser acceptance: see Authentication → Owner manual acceptance.
 - **Implemented in ORPA-003:** Better Auth (email + password, mandatory TOTP, one-time recovery
   codes) on Workers + D1; migration `0002_auth_foundation.sql`; per-session assurance; allowlisting
   auth wrapper with origin checks, exact-key JSON bodies, minimal responses, and an atomic HMAC-keyed
@@ -509,22 +515,45 @@ commands write `audit_events`.
 - Rate-limit rows are not pruned (bounded by distinct IPs/emails); add cleanup if it grows.
 - The development seed contains no accounts; `db:reset:local` deletes local accounts too.
 
-### Manual checks (no browser available to the agent — owner to perform)
+### Owner manual acceptance (performed by the project owner, reported 2026-11-27)
 
-HTTP-level flows were verified automatically on `astro dev` and `astro preview` (see
-Verification & Quality). Still to check by hand in a real browser, desktop (≥ 1280 px) and mobile
-(≈ 375 px), Hebrew RTL:
+These browser tests were performed **by the owner** — they are separate from the automated tests
+and were not performed by an agent (no browser was available to the agent).
 
-1. `/admin/login`: layout, labels, keyboard-only use, visible focus, error message for a wrong
-   password, loading state on the button.
-2. First sign-in → `/admin/2fa/setup`: password step; QR code scans with a real authenticator app
-   (Google Authenticator / Microsoft Authenticator / 1Password); manual key works; recovery codes
-   readable and copyable; "continue" disabled until the checkbox is ticked; verification → `/admin`.
-3. Close the tab during setup, sign in again → setup restarts; the first QR code no longer works.
-4. Sign out → sign in → `/admin/2fa` with the app code; then with a recovery code; the used code is
-   rejected the next time.
-5. `/admin` shows the name and the role label; the sign-out button works.
-6. Screen reader spot check (NVDA): error alerts are announced; step headings receive focus.
+**Authentication — PASSED**
+
+- Created a local Administrator account.
+- Signed in with email and password.
+- Completed TOTP enrollment by scanning the QR code with a real authenticator app, and verified
+  the authenticator code.
+- Reached the protected `/admin` page.
+- Signed out, then signed in again with password + TOTP.
+- Signed in with a one-time recovery code.
+
+**Authorization — PASSED**
+
+- Created an Editor account and signed in with it; the Editor cannot access administrator-only
+  functionality, the Administrator can.
+- `GET /api/admin/access-check`: Administrator **200**, Editor **403**, anonymous **401** with
+  `{"error":"session_expired"}` (the anonymous 401 was confirmed in Chrome DevTools → Network).
+
+**UI and accessibility — PASSED**
+
+- Desktop browser functionality; mobile responsive layout and interactions.
+- Keyboard navigation in the desktop layout and in the mobile layout.
+
+**Not covered by these owner tests (still pending / not claimed):**
+
+- Screen-reader testing (e.g. NVDA) and any formal accessibility audit (IS 5568 / WCAG) — a
+  pre-release task.
+- Manual re-use of an already-used recovery code (rejection of a used code is covered only by the
+  automated D1 and runtime tests).
+- Manual interrupted-enrollment restart (close the tab mid-setup, sign in again: the first QR code
+  must stop working) — covered only by automated tests.
+- Any production, staging, or deployed-environment testing (nothing is deployed).
+
+HTTP-level flows were also verified automatically on `astro dev` and `astro preview` (see
+Verification & Quality).
 
 ### Stack validation (planning, 2026-11-26 — before any auth code)
 
@@ -609,7 +638,9 @@ Verified in the installed `node_modules` and in the published `better-auth@1.7.2
   through the per-IP limit. Manual smoke tests: `astro dev` (temp D1) full flow OK; `astro
 preview` covered by `test:runtime`. Local `.wrangler` database reset with both migrations;
   `db:verify` clean.
-- **Next:** owner review (see Next Steps).
+- 2026-11-27 — **ORPA-003 formally closed.** The owner completed the browser acceptance tests
+  successfully (Authentication → Owner manual acceptance). Documentation-only closure; no code
+  changed after `0c52ca0`.
 
 ## Environment & Setup
 
@@ -663,7 +694,8 @@ preview` covered by `test:runtime`. Local `.wrangler` database reset with both m
 | Manual `astro preview` spike (temp D1)          | Full flow incl. cross-origin 403, sign-up 404, generic 401, security headers, `/admin/` 301               |
 | Leak checks                                     | Secret scan clean (only public example TOTP keys in tests); `.dev.vars`, `dist/`, `.wrangler/` ignored    |
 | `npm audit`                                     | 0 vulnerabilities                                                                                         |
-| Browser (visual / keyboard / screen reader)     | **Not performed** — no browser available to the agent; see Authentication → Manual checks                 |
+| Browser acceptance (desktop, mobile, keyboard)  | **Performed by the owner, passed** (2026-11-27) — see Authentication → Owner manual acceptance            |
+| Screen-reader testing / accessibility audit     | **Not performed** — pre-release task                                                                      |
 
 - **Failed along the way (all fixed):** `astro check` flagged `dir` on an `<svg>` (removed) and
   React 19.3's deprecated `FormEvent` (→ `SubmitEvent`); the generated `NodeJS.ProcessEnv` typing
@@ -714,19 +746,34 @@ ORPA-002 results, 2026-11-26, Windows 11, Node 24.22.3 (ORPA-001 results: `docs/
 
 ## Recent Changes
 
-- **ORPA-003** (this task): see "Implemented in ORPA-003" above and "Authentication (ORPA-003)".
-  `verify` itself is unchanged — the new tests live in the existing suites (`npm test`,
-  `test:db`, `test:build`, `test:runtime`), whose harnesses were extended.
+- **ORPA-003** (completed, owner-accepted): see "Implemented in ORPA-003" above and
+  "Authentication (ORPA-003)". `verify` itself is unchanged — the new tests live in the existing
+  suites (`npm test`, `test:db`, `test:build`, `test:runtime`), whose harnesses were extended.
 - **ORPA-002:** see "Implemented in ORPA-002" above; build output in `dist/client` +
   `dist/server`.
 - **Commits:** local `main` only, no remote, nothing pushed. ORPA-001: `bd410d0`
   (`chore: ORPA-001 project foundation`). ORPA-002: `1dfd62a`
-  (`feat: ORPA-002 cloudflare and database foundation`). ORPA-003: one commit,
-  `feat: ORPA-003 authentication and authorization` (run `git log --oneline` for its hash).
+  (`feat: ORPA-002 cloudflare and database foundation`). ORPA-003 implementation: `0c52ca0`
+  (`feat: ORPA-003 authentication and authorization`). ORPA-003 closure (documentation only):
+  `docs: close ORPA-003 and record owner acceptance` — the commit directly after `0c52ca0`
+  (`git log --oneline`).
 
 ## Open Issues & Blockers
 
-- **Blockers:** none.
+- **Blockers:** none. The items below are release considerations for the staging/production
+  phase, **not blockers for local development**; the project is **not production-ready**.
+- **Open production / release risks (all still open after ORPA-003):**
+  1. **Workers CPU compatibility of Better Auth password hashing** — ≈ 62 ms CPU per hash measured
+     locally; the Workers Free CPU limit needs further evaluation; a **staging benchmark is
+     mandatory** before release; **Cloudflare plan decision pending** (details below).
+  2. **TOTP replay protection** within the accepted time window (Better Auth 1.7.26 has none).
+  3. **Recovery codes are encrypted, not stored as one-way hashes.**
+  4. **Better Auth multi-step operations may lack transaction-level atomicity** (D1 has no
+     interactive transactions; our own writes use atomic `db.batch()`).
+  5. **No full Content Security Policy** yet (only `frame-ancestors`).
+  6. **Production secrets, account provisioning, monitoring, and deployment** remain pending
+     (ORPA-008, with owner approval).
+  7. **Full accessibility review, including screen-reader testing,** remains a pre-release task.
 - **Decisions requiring owner input:**
   - **Cloudflare Workers plan before production (ORPA-003 finding).** Password hashing (Better
     Auth scrypt, N=16384/r=16/p=1) costs ≈ 62 ms CPU per sign-in attempt locally — above the
@@ -764,12 +811,21 @@ ORPA-002 results, 2026-11-26, Windows 11, Node 24.22.3 (ORPA-001 results: `docs/
 
 ## Next Steps
 
-- **Immediate next action:** owner reviews ORPA-003 and performs the manual browser checks
-  (Authentication → Manual checks), including enrolling a real authenticator app.
-- **Remaining work in ORPA-003:** none in code; manual browser checks pending (owner).
-- **Next planned task:** ORPA-004 — Content Management Engine (**only after explicit approval**).
-  Its endpoints must use the ORPA-003 guard and `authorize()` with the permissions in
-  `src/server/auth/roles.ts`, and write `audit_events` with `actor_id = users.id`.
+- **ORPA-003:** closed — nothing remains to do for it (release gates are listed under Open
+  Issues & Blockers).
+- **Next planned milestone:** ORPA-004 — Content Management Engine. **Not started; no plan has
+  been written or approved.** The next session is dedicated to _planning_ ORPA-004, subject to
+  owner review and approval. Do not implement anything before that approval.
+- **Before proposing an ORPA-004 plan, the next agent must inspect:**
+  1. the **existing schema** — `docs/DATABASE.md` and `migrations/0001_initial_schema.sql`
+     (documents, locales, revisions, translations, media, categories, settings, audit trail) and
+     `0002_auth_foundation.sql`;
+  2. the **permission layer** — `src/server/auth/roles.ts` (permissions marked provisional for
+     ORPA-004/006), `access.ts`, `guard.ts`, `access-check.ts`, and `src/middleware.ts`;
+  3. the **frontend guidelines** — `docs/FRONTEND_GUIDELINES.md`.
+     Then compare them with the ORPA-004 checklist in `docs/TASKS.md` and report gaps or conflicts
+     to the owner. ORPA-004 endpoints must use the guard and `authorize()` and write `audit_events`
+     with `actor_id = users.id`.
 - **Before production (ORPA-008):** Workers plan decision + sign-in CPU benchmark on staging;
   production secrets; first-admin provisioning procedure (all with owner approval).
 

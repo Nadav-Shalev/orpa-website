@@ -4,9 +4,11 @@ Bilingual (Hebrew RTL / English LTR) law-firm website with a custom CMS, planned
 `orpadolev.com`. Built with Astro, TypeScript, React, and Tailwind CSS, running on Cloudflare
 Workers with a Cloudflare D1 database (R2 media storage comes later).
 
-**Current stage:** ORPA-003 — admin sign-in with mandatory two-factor authentication on top of
-the Cloudflare runtime and a **local** D1 database (placeholder pages, no CMS yet). Nothing is
-deployed and no Cloudflare account is needed.
+**Current stage:** ORPA-003 (admin sign-in with mandatory two-factor authentication) is
+**completed and owner-accepted**, on top of the Cloudflare runtime and a **local** D1 database
+(placeholder pages, no CMS yet). The next milestone, ORPA-004, has not started. Not
+production-ready (see `docs/HANDOFF.md` → Open Issues). Nothing is deployed and no Cloudflare
+account is needed.
 
 | Read this                                                    | For                                                     |
 | ------------------------------------------------------------ | ------------------------------------------------------- |

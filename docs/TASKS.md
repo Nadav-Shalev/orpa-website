@@ -235,8 +235,11 @@ Failures along the way and their fixes are listed in `HANDOFF.md` → Verificati
 
 ## ORPA-003 — Authentication & Authorization
 
-**Status:** Completed (2026-11-26) — awaiting owner review and the owner's manual browser checks
-· **Dependencies:** ORPA-002
+**Status:** **COMPLETED — implementation, automated verification, and owner manual acceptance
+passed** (implemented 2026-11-26; owner acceptance reported and closed 2026-11-27). Local
+development only: not pushed, not deployed, no remote Cloudflare resources. **Not
+production-ready** — see "Open release gates" below.
+**Implementation commit:** `0c52ca0` · **Dependencies:** ORPA-002
 **Goal:** email/password sign-in with mandatory TOTP 2FA and one-time recovery codes (Better
 Auth on Workers + D1), roles `admin` / `editor`, a deny-by-default server authorization layer,
 local-only account provisioning, and a minimal Hebrew admin UI. Local only — no deploy, no
@@ -274,9 +277,9 @@ atomic (only interactive transactions are unavailable); rate-limit keys are keye
       key, recovery codes confirmed before verification), `/admin`, sign-out
 - [x] Tests: unit (+118), component (+31: 27 happy-dom island tests + 4 `AdminLayout`), D1 (+55),
       runtime (+13), build-output (+4) — all passing
-- [x] Manual checks: `astro dev` smoke test and `astro preview` spike over HTTP (pass); in-browser
-      checks **not performed** (no browser available) → owner checklist in HANDOFF →
-      Authentication → Manual checks
+- [x] Manual checks: `astro dev` smoke test and `astro preview` spike over HTTP (agent, pass);
+      in-browser acceptance **performed by the owner** and passed (HANDOFF → Authentication →
+      Owner manual acceptance)
 - [x] Docs (`AGENTS.md`, `HANDOFF.md`, `TASKS.md`, `DATABASE.md`, `FRONTEND_GUIDELINES.md`,
       README, env examples), secret scan, `npm run verify` (exit 0)
 - [x] Single local commit on `main` (no push) — this file is part of the commit
@@ -315,8 +318,15 @@ atomic (only interactive transactions are unavailable); rate-limit keys are keye
 - [x] Existing public pages and `/api/health` remain functional (build, runtime, dev)
 - [x] Full authentication flow tested against the real local Workers + D1 runtime
       (`test:runtime` on `astro preview`, temporary D1, accounts created by the real CLI)
-- [ ] Visual / keyboard / screen-reader checks in a real browser (desktop + mobile) — **pending,
-      owner** (no browser available to the agent)
+- [x] **Owner manual acceptance (browser)** — performed by the owner, separate from automated
+      tests: Administrator and Editor accounts created; sign-in; TOTP enrollment with a real
+      authenticator app; `/admin`; sign-out; sign-in again with TOTP; sign-in with a one-time
+      recovery code; Editor restricted / Administrator allowed; `GET /api/admin/access-check`:
+      admin 200, editor 403, anonymous 401 `{"error":"session_expired"}` (confirmed in Chrome
+      DevTools → Network); desktop and mobile layout and interactions; keyboard navigation on
+      desktop and mobile — all PASSED
+- [x] Screen-reader testing and formal accessibility audit — **moved to the release gates**
+      (not part of ORPA-003 acceptance; not performed)
 
 ### Verification results (2026-11-26, Node 24.22.3, Windows 11)
 
@@ -337,13 +347,26 @@ atomic (only interactive transactions are unavailable); rate-limit keys are keye
 
 Failures along the way and their fixes: `docs/HANDOFF.md` → Verification & Quality.
 
-### Outstanding issues
+### Owner manual acceptance — not covered
 
-- Manual browser checks (owner) — HANDOFF → Authentication → Manual checks.
-- **Before production:** Workers plan decision + staging benchmark of sign-in CPU time (≈ 62 ms
-  CPU per password hash locally vs the Workers Free 10 ms limit) — HANDOFF → Open Issues.
-- Known limitations (TOTP replay window, encrypted-not-hashed recovery codes, non-atomic Better
-  Auth flows, no CSP yet): HANDOFF → Authentication → Security limitations.
+Not claimed as tested by the owner: screen readers, formal accessibility audit, manual re-use of a
+used recovery code (covered by automated tests only), manual interrupted-enrollment restart
+(automated tests only), and any staging/production environment.
+
+### Open release gates (future work — not blockers for local development)
+
+These stay open for the staging/release phase (ORPA-008); none is a task of ORPA-003.
+
+- [ ] **Workers CPU:** Better Auth password hashing ≈ 62 ms CPU locally; Workers Free CPU limit
+      needs evaluation → mandatory staging benchmark; **Cloudflare plan decision pending**
+- [ ] TOTP replay protection within the accepted time window
+- [ ] Recovery codes are encrypted rather than stored as one-way hashes
+- [ ] Better Auth multi-step operations may lack transaction-level atomicity on D1
+- [ ] Full Content Security Policy (CSP)
+- [ ] Production secrets, account provisioning, monitoring, and deployment
+- [ ] Full accessibility review including screen-reader testing (IS 5568 / WCAG 2.x AA)
+
+Details: HANDOFF → Open Issues & Blockers and Authentication → Security limitations.
 
 ## ORPA-004 — Content Management Engine
 
