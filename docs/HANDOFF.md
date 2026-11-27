@@ -623,6 +623,20 @@ document_locales.locale: SQLITE_CONSTRAINT…`, `… document_locales.route_path
 RESTRICT` (default NULL) works on the STRICT tables; the CHECK and the foreign key are enforced
   on later writes; `PRAGMA foreign_key_list` lists the added single-column keys.
 
+### Step 2 — content model library (`src/lib/content/`)
+
+- Shared by server and browser (ESLint now applies the "no `@/server` / `cloudflare:workers`"
+  rule to `src/lib/**` as well). Modules: `document-types.ts` (single source of the document type
+  list; `src/server/db/schema.ts` re-exports it), `routes.ts` (slug rules, `buildRoutePath`,
+  `routePathFromParams`, reserved prerendered paths derived from `src/i18n/config.ts`),
+  `rich-text.ts` (Tiptap/ProseMirror JSON allowlist validator, `isSafeHref`, limits),
+  `schema.ts` (Zod schemas for page / article / practice-area content v1, draft vs publish
+  validation, reference collection, media publish gate, `parseStoredContent`), `upgrade.ts`
+  (schema-version chain), `canonical-json.ts` (sorted-key JSON for exact idempotency comparison),
+  `api.ts` (request schemas, response types, error codes, guards).
+- **Validation library:** `astro/zod` (Zod 4.6.7 re-exported by Astro 7.4.13 — `export * from
+'zod/v4'`); no new package (owner-approved).
+
 ### Progress log
 
 - 2026-11-26 — Baseline verify passed; `docs/FRONTEND_GUIDELINES.md` created and required by
@@ -679,10 +693,11 @@ preview` covered by `test:runtime`. Local `.wrangler` database reset with both m
 Specification: `docs/ORPA-004_PLAN.md` (approved 2026-11-27). This section records what is
 actually implemented and verified, milestone by milestone.
 
-| Milestone                         | State            | Commit        | Verification                                           |
-| --------------------------------- | ---------------- | ------------- | ------------------------------------------------------ |
-| 0. Baseline, docs, plan preserved | done             | see `git log` | baseline `npm run verify` exit 0 (201 / 152 / 22 / 27) |
-| 1. Routing + D1 batch spike       | done (throwaway) | see `git log` | findings below; spike files deleted                    |
+| Milestone                         | State            | Commit        | Verification                                                  |
+| --------------------------------- | ---------------- | ------------- | ------------------------------------------------------------- |
+| 0. Baseline, docs, plan preserved | done             | see `git log` | baseline `npm run verify` exit 0 (201 / 152 / 22 / 27)        |
+| 1. Routing + D1 batch spike       | done (throwaway) | see `git log` | findings below; spike files deleted                           |
+| 2. Content model library          | done             | see `git log` | `npm run verify` exit 0 (237 / 152 / 22 / 27); +36 unit tests |
 
 ### Progress log
 

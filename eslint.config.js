@@ -58,8 +58,9 @@ export default defineConfig(
   },
 
   // Server-only code (database, secrets, Worker bindings) must never reach the browser.
+  // src/lib is shared by server and browser code, so the same rule applies there.
   {
-    files: ['src/components/react/**/*.{ts,tsx}'],
+    files: ['src/components/react/**/*.{ts,tsx}', 'src/lib/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',

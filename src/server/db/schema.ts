@@ -4,9 +4,10 @@
  * Locales come from src/i18n/config.ts (the single source of truth).
  */
 import type { Locale } from '@/i18n/config';
+import type { DocumentType } from '@/lib/content/document-types';
 
-export const documentTypes = ['page', 'article', 'practice_area'] as const;
-export type DocumentType = (typeof documentTypes)[number];
+// Single source shared with the browser-side content contract.
+export { documentTypes, type DocumentType } from '@/lib/content/document-types';
 
 export const revisionTypes = ['checkpoint', 'published'] as const;
 export type RevisionType = (typeof revisionTypes)[number];
