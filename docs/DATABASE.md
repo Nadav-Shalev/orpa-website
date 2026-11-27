@@ -264,6 +264,19 @@ live translation outdated until that draft is published (owner correction, 2026-
   an explicit human action, keeps the previous draft in a `before_translation` checkpoint, and
   leaves the result "review required".
 
+### Categories (ORPA-004)
+
+- **Definitions** (`categories`, `src/server/content/categories.ts`, `content.publish`): create
+  (client-id idempotent), update (last write wins, audited field names), archive / unarchive.
+  Effective on the public site immediately (owner decision). Slugs follow the route slug rules.
+- **Assignments** live in article content (`categoryIds`, ≤ 10, unique): autosaved, checkpointed,
+  restorable, independent per language, and public only after that locale is published.
+  Publishing validates that every assigned category exists and is not archived.
+- **Public filtering** (`listPublished` in `src/server/content/public.ts`) reads the **published
+  snapshot** with `json_each(snapshot_json, '$.categoryIds')` and ignores archived categories, so
+  draft assignments are never visible. Expected volume makes this cheap; a projection table
+  maintained in the publish/unpublish/archive batches is the documented fallback if ever needed.
+
 ## Commands (all local)
 
 | Command                                | What it does                                                                    |

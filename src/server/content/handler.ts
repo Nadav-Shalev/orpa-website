@@ -15,6 +15,7 @@ import {
   approveTranslationRequest,
   changeRouteRequest,
   checkpointRequest,
+  createCategoryRequest,
   createDocumentRequest,
   createLocaleRequest,
   emptyRequest,
@@ -22,6 +23,7 @@ import {
   restoreRequest,
   saveDraftRequest,
   unpublishRequest,
+  updateCategoryRequest,
 } from '@/lib/content/api';
 import { contentIdPattern } from '@/lib/content/rich-text';
 import { authorize } from '@/server/auth/access';
@@ -31,6 +33,7 @@ import type { Permission } from '@/server/auth/roles';
 import type { AuthState } from '@/server/auth/session';
 import { DatabaseUnavailableError, getDatabase } from '@/server/db/client';
 
+import { createCategory, listCategories, setCategoryArchived, updateCategory } from './categories';
 import {
   createDocument,
   createLocale,
@@ -171,6 +174,19 @@ export const contentRoutes: readonly ContentRoute[] = [
     'translations.review',
     emptyRequest,
     (ctx) => detachTranslation(ctx, ctx.params.localeId ?? ''),
+  ),
+  get('categories', 'content.edit', (ctx) => listCategories(ctx.db)),
+  write('POST', 'categories', 'content.publish', createCategoryRequest, (ctx, body) =>
+    createCategory(ctx, body),
+  ),
+  write('PATCH', 'categories/:categoryId', 'content.publish', updateCategoryRequest, (ctx, body) =>
+    updateCategory(ctx, ctx.params.categoryId ?? '', body),
+  ),
+  write('POST', 'categories/:categoryId/archive', 'content.publish', emptyRequest, (ctx) =>
+    setCategoryArchived(ctx, ctx.params.categoryId ?? '', true),
+  ),
+  write('POST', 'categories/:categoryId/unarchive', 'content.publish', emptyRequest, (ctx) =>
+    setCategoryArchived(ctx, ctx.params.categoryId ?? '', false),
   ),
 ];
 

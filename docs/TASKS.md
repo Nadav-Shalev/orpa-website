@@ -388,7 +388,7 @@ delivers media _references_ (with a publish gate) and the translation review/fre
 - [x] 6. Revision history and restoration
 - [x] 7. Publishing, unpublishing, archiving, and route protection
 - [x] 8. Translation approval and publication provenance
-- [ ] 9. Category management and versioned assignments
+- [x] 9. Category management and versioned assignments
 - [ ] 10. Minimal public CMS delivery (C1 hybrid)
 - [ ] 11. Final verification and documentation close-out
 

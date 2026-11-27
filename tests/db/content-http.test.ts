@@ -42,6 +42,11 @@ const expectedRoutes: Record<string, string> = {
   'POST locales/:localeId/revisions/:revisionId/restore': 'content.edit',
   'POST locales/:localeId/translation/approve': 'translations.review',
   'POST locales/:localeId/translation/detach': 'translations.review',
+  'GET categories': 'content.edit',
+  'POST categories': 'content.publish',
+  'PATCH categories/:categoryId': 'content.publish',
+  'POST categories/:categoryId/archive': 'content.publish',
+  'POST categories/:categoryId/unarchive': 'content.publish',
 };
 
 describe('route table', () => {

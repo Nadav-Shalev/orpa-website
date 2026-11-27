@@ -746,6 +746,18 @@ RESTRICT` (default NULL) works on the STRICT tables; the CHECK and the foreign k
   translation revision restores its source linkage, `not_translation`, and the provider hook
   (manual edits preserved in `before_translation`, replay, conflict, validation).
 
+### Step 9 — category management and versioned assignments
+
+- `src/server/content/categories.ts` (definitions), `src/server/content/public.ts`
+  (`listPublished`: published, non-archived documents of one type/locale; category filter on the
+  published snapshot; active categories only). Routes: `GET categories` (`content.edit`),
+  `POST categories`, `PATCH categories/:id`, `POST categories/:id/archive|unarchive`
+  (`content.publish`). See `docs/DATABASE.md` → "Categories".
+- Tests: `tests/db/content-categories.test.ts` (7): definitions CRUD + audit, idempotency, slug
+  collisions, invalid values, archive/unarchive; draft re-assignment invisible until publish,
+  he/en independence, archived categories hidden, unpublished/archived articles excluded,
+  publishing to an archived category refused.
+
 ### Progress log
 
 - 2026-11-26 — Baseline verify passed; `docs/FRONTEND_GUIDELINES.md` created and required by
@@ -813,6 +825,7 @@ actually implemented and verified, milestone by milestone.
 | 6. Revision history and restore              | done             | see `git log` | `npm run verify` exit 0 (237 / 221 / 22 / 27)                                             |
 | 7. Publishing, unpublishing, archive, routes | done             | see `git log` | `npm run verify` exit 0 (237 / 242 / 22 / 27)                                             |
 | 8. Translation approval and provenance       | done             | see `git log` | `npm run verify` exit 0 (237 / 257 / 22 / 27)                                             |
+| 9. Categories and versioned assignments      | done             | see `git log` | `npm run verify` exit 0 (237 / 264 / 22 / 27)                                             |
 
 ### Progress log
 
