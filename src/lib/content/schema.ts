@@ -293,16 +293,19 @@ export function parseStoredContent<T extends DocumentType>(
   return validated.ok ? { content: validated.content, json: validated.json } : null;
 }
 
+type ContentPath = (string | number)[];
+
 export interface ContentReferences {
   /** Every media reference with its location (all are blocked at publish in ORPA-004). */
-  media: { mediaId: string; path: (string | number)[] }[];
-  categoryIds: string[];
-  /** Practice-area documents referenced by sections. */
-  documentIds: string[];
+  media: { mediaId: string; path: ContentPath }[];
+  /** Category ids (article assignments, `latestArticles` filters) with their locations. */
+  categories: { id: string; path: ContentPath }[];
+  /** Practice-area documents referenced by sections, with their locations. */
+  documents: { id: string; path: ContentPath }[];
 }
 
 function sectionReferences(list: readonly Section[], base: (string | number)[]): ContentReferences {
-  const refs: ContentReferences = { media: [], categoryIds: [], documentIds: [] };
+  const refs: ContentReferences = { media: [], categories: [], documents: [] };
   list.forEach((section, index) => {
     const path = [...base, index];
     switch (section.type) {
@@ -332,10 +335,16 @@ function sectionReferences(list: readonly Section[], base: (string | number)[]):
         });
         break;
       case 'practiceAreas':
-        if (section.documentIds !== 'all') refs.documentIds.push(...section.documentIds);
+        if (section.documentIds !== 'all') {
+          section.documentIds.forEach((id, idIndex) =>
+            refs.documents.push({ id, path: [...path, 'documentIds', idIndex] }),
+          );
+        }
         break;
       case 'latestArticles':
-        if (section.categoryId) refs.categoryIds.push(section.categoryId);
+        if (section.categoryId) {
+          refs.categories.push({ id: section.categoryId, path: [...path, 'categoryId'] });
+        }
         break;
       case 'callToAction':
       case 'contact':
@@ -347,11 +356,11 @@ function sectionReferences(list: readonly Section[], base: (string | number)[]):
 
 /** All references made by a content object (media, categories, documents). */
 export function collectReferences(type: DocumentType, content: Content): ContentReferences {
-  const refs: ContentReferences = { media: [], categoryIds: [], documentIds: [] };
+  const refs: ContentReferences = { media: [], categories: [], documents: [] };
   const merge = (other: ContentReferences) => {
     refs.media.push(...other.media);
-    refs.categoryIds.push(...other.categoryIds);
-    refs.documentIds.push(...other.documentIds);
+    refs.categories.push(...other.categories);
+    refs.documents.push(...other.documents);
   };
   if (content.seo.image)
     refs.media.push({ mediaId: content.seo.image.mediaId, path: ['seo', 'image'] });
@@ -366,7 +375,9 @@ export function collectReferences(type: DocumentType, content: Content): Content
       const article = content as ArticleContent;
       if (article.coverImage)
         refs.media.push({ mediaId: article.coverImage.mediaId, path: ['coverImage'] });
-      refs.categoryIds.push(...article.categoryIds);
+      article.categoryIds.forEach((id, index) =>
+        refs.categories.push({ id, path: ['categoryIds', index] }),
+      );
     } else {
       const area = content as PracticeAreaContent;
       if (area.icon) refs.media.push({ mediaId: area.icon.mediaId, path: ['icon'] });

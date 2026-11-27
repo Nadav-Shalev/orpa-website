@@ -327,12 +327,15 @@ describe('publish-level checks', () => {
         ],
       }),
     );
-    expect(refs.documentIds).toEqual(['d1', 'd2']);
-    expect(refs.categoryIds).toEqual(['c1']);
+    expect(refs.documents).toEqual([
+      { id: 'd1', path: ['sections', 0, 'documentIds', 0] },
+      { id: 'd2', path: ['sections', 0, 'documentIds', 1] },
+    ]);
+    expect(refs.categories).toEqual([{ id: 'c1', path: ['sections', 1, 'categoryId'] }]);
     expect(refs.media.map((ref) => ref.mediaId)).toEqual(['m1']);
-    expect(collectReferences('article', article({ categoryIds: ['a', 'b'] })).categoryIds).toEqual([
-      'a',
-      'b',
+    expect(collectReferences('article', article({ categoryIds: ['a', 'b'] })).categories).toEqual([
+      { id: 'a', path: ['categoryIds', 0] },
+      { id: 'b', path: ['categoryIds', 1] },
     ]);
   });
 });

@@ -192,6 +192,30 @@ is the truthful answer) or was never applied (its base is stale). No idempotency
   audit event `revision.prune` with the count, then the delete); a failure is logged and never
   affects the save.
 
+### Publication, archive, and routes (ORPA-004)
+
+`src/server/content/publishing.ts` — every change to what the public site shows:
+
+- **Publish** (`POST locales/{id}/publish { expectedDraftVersion, allowOutdatedTranslation? }`,
+  `content.publish`): publish-level validation (required fields, SEO lengths, existing
+  non-archived categories, existing practice-area documents, **no media reference** in
+  ORPA-004), then one batch: `INSERT … SELECT` of a new `published` revision copied from the
+  stored draft at the expected version (precondition: not archived; translations need an approval
+  of the exact version, and an acknowledged or current source), pointer update, `updated_at`,
+  audit — the last three conditioned on the new revision id. A repeat of the same version (same
+  provenance) returns the existing revision (`alreadyPublished: true`).
+- **Unpublish** (`{ expectedPublishedRevisionId }`): pointer → NULL only if that revision is still
+  live; otherwise `409 publication_conflict` (a newer publication is never cancelled); offline →
+  `{ changed: false }`.
+- **Archive**: audit (with the revisions that were live), clear every locale's pointer, set
+  `archived_at/by`. **Unarchive** only clears `archived_at/by` — nothing becomes public; to bring
+  content back, restore the previously live revision into a new draft and publish it explicitly
+  (a new revision; there is no pointer reuse).
+- **Route change** (`PATCH locales/{id}/route { slug, expectedRoutePath }`): only for a locale
+  with **no published revision ever** (`409 route_locked` otherwise, permanently — redirect
+  support is a later milestone); `409 route_conflict` if the route changed meanwhile; repeating an
+  applied change is a no-op.
+
 ### Translation freshness
 
 A translated locale row stores `translation_source_locale_id` (the source locale row of the

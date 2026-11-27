@@ -13,10 +13,14 @@ import type { z } from 'astro/zod';
 import {
   CONTENT_API_BASE,
   createDocumentRequest,
+  changeRouteRequest,
   checkpointRequest,
   createLocaleRequest,
+  emptyRequest,
+  publishRequest,
   restoreRequest,
   saveDraftRequest,
+  unpublishRequest,
 } from '@/lib/content/api';
 import { contentIdPattern } from '@/lib/content/rich-text';
 import { authorize } from '@/server/auth/access';
@@ -36,6 +40,13 @@ import {
 } from './documents';
 import { saveDraft } from './drafts';
 import { parseWith, readJsonBody, toResponse } from './http';
+import {
+  archiveDocument,
+  changeRoute,
+  publishLocale,
+  unarchiveDocument,
+  unpublishLocale,
+} from './publishing';
 import {
   createCheckpoint,
   getRevision,
@@ -108,9 +119,24 @@ export const contentRoutes: readonly ContentRoute[] = [
   write('POST', 'documents/:documentId/locales', 'content.edit', createLocaleRequest, (ctx, body) =>
     createLocale(ctx, ctx.params.documentId ?? '', body),
   ),
+  write('POST', 'documents/:documentId/archive', 'content.archive', emptyRequest, (ctx) =>
+    archiveDocument(ctx, ctx.params.documentId ?? ''),
+  ),
+  write('POST', 'documents/:documentId/unarchive', 'content.archive', emptyRequest, (ctx) =>
+    unarchiveDocument(ctx, ctx.params.documentId ?? ''),
+  ),
   get('locales/:localeId', 'content.edit', (ctx) => getDraft(ctx.db, ctx.params.localeId ?? '')),
   write('PUT', 'locales/:localeId/draft', 'content.edit', saveDraftRequest, (ctx, body) =>
     saveDraft(ctx, ctx.params.localeId ?? '', body),
+  ),
+  write('PATCH', 'locales/:localeId/route', 'content.edit', changeRouteRequest, (ctx, body) =>
+    changeRoute(ctx, ctx.params.localeId ?? '', body),
+  ),
+  write('POST', 'locales/:localeId/publish', 'content.publish', publishRequest, (ctx, body) =>
+    publishLocale(ctx, ctx.params.localeId ?? '', body),
+  ),
+  write('POST', 'locales/:localeId/unpublish', 'content.publish', unpublishRequest, (ctx, body) =>
+    unpublishLocale(ctx, ctx.params.localeId ?? '', body),
   ),
   write('POST', 'locales/:localeId/checkpoints', 'content.edit', checkpointRequest, (ctx, body) =>
     createCheckpoint(ctx, ctx.params.localeId ?? '', body),

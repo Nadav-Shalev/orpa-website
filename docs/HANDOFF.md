@@ -707,6 +707,27 @@ RESTRICT` (default NULL) works on the STRICT tables; the CHECK and the foreign k
   history/publication, replay and key reuse, restore vs autosave race (exactly one wins), and an
   FK failure inside the batch (pruned source) applying nothing.
 
+### Step 7 — publishing, unpublishing, archiving, and route protection
+
+- `src/server/content/publishing.ts`: `publishLocale`, `unpublishLocale` (owner clarification 1:
+  `expectedPublishedRevisionId`, `409 publication_conflict`), `archiveDocument` /
+  `unarchiveDocument`, `changeRoute` (owner clarification 2: `expectedRoutePath`,
+  `409 route_conflict`; permanent `409 route_locked` once any revision was published). Routes:
+  `POST documents/:id/archive|unarchive` (`content.archive`), `POST locales/:id/publish|unpublish`
+  (`content.publish`), `PATCH locales/:id/route` (`content.edit`). `collectReferences` now returns
+  locations for categories and documents (precise publish issues).
+- Every batch follows the precondition rule (clarification 3): the primary statement's
+  `meta.changes` decides; dependent statements are conditioned on the same precondition or the
+  new row's id; zero changes → classification, never success.
+- Tests: `tests/db/content-publishing.test.ts`, `tests/db/content-archive-routes.test.ts`
+  (immutable copy of the stored draft, one-language publication, idempotent and concurrent
+  publishes → one revision, conflict blocks publication, publish vs autosave race, atomicity
+  via a failing audit insert, publish validation incl. media gate and references, stale /
+  repeated / racing unpublish never cancels a newer publication, archive history and live
+  revisions, writes refused while archived, unarchive without republication, deliberate
+  restore-then-publish of the previously live revision, route CAS / concurrent edits / lock after
+  publish, unpublish, and archive / publish-vs-route race / reserved / taken / invalid).
+
 ### Progress log
 
 - 2026-11-26 — Baseline verify passed; `docs/FRONTEND_GUIDELINES.md` created and required by
@@ -763,15 +784,16 @@ preview` covered by `test:runtime`. Local `.wrangler` database reset with both m
 Specification: `docs/ORPA-004_PLAN.md` (approved 2026-11-27). This section records what is
 actually implemented and verified, milestone by milestone.
 
-| Milestone                           | State            | Commit        | Verification                                                                              |
-| ----------------------------------- | ---------------- | ------------- | ----------------------------------------------------------------------------------------- |
-| 0. Baseline, docs, plan preserved   | done             | see `git log` | baseline `npm run verify` exit 0 (201 / 152 / 22 / 27)                                    |
-| 1. Routing + D1 batch spike         | done (throwaway) | see `git log` | findings below; spike files deleted                                                       |
-| 2. Content model library            | done             | see `git log` | `npm run verify` exit 0 (237 / 152 / 22 / 27); +36 unit tests                             |
-| 3. Migration 0003 + seed            | done             | see `git log` | `npm run verify` exit 0 (237 / 166 / 22 / 27); `db:reset:local` + `db:verify:local` clean |
-| 4. Content API skeleton + documents | done             | see `git log` | `npm run verify` exit 0 (237 / 193 / 22 / 27)                                             |
-| 5. Drafts, concurrency, checkpoints | done             | see `git log` | `npm run verify` exit 0 (237 / 211 / 22 / 27)                                             |
-| 6. Revision history and restore     | done             | see `git log` | `npm run verify` exit 0 (237 / 221 / 22 / 27)                                             |
+| Milestone                                    | State            | Commit        | Verification                                                                              |
+| -------------------------------------------- | ---------------- | ------------- | ----------------------------------------------------------------------------------------- |
+| 0. Baseline, docs, plan preserved            | done             | see `git log` | baseline `npm run verify` exit 0 (201 / 152 / 22 / 27)                                    |
+| 1. Routing + D1 batch spike                  | done (throwaway) | see `git log` | findings below; spike files deleted                                                       |
+| 2. Content model library                     | done             | see `git log` | `npm run verify` exit 0 (237 / 152 / 22 / 27); +36 unit tests                             |
+| 3. Migration 0003 + seed                     | done             | see `git log` | `npm run verify` exit 0 (237 / 166 / 22 / 27); `db:reset:local` + `db:verify:local` clean |
+| 4. Content API skeleton + documents          | done             | see `git log` | `npm run verify` exit 0 (237 / 193 / 22 / 27)                                             |
+| 5. Drafts, concurrency, checkpoints          | done             | see `git log` | `npm run verify` exit 0 (237 / 211 / 22 / 27)                                             |
+| 6. Revision history and restore              | done             | see `git log` | `npm run verify` exit 0 (237 / 221 / 22 / 27)                                             |
+| 7. Publishing, unpublishing, archive, routes | done             | see `git log` | `npm run verify` exit 0 (237 / 242 / 22 / 27)                                             |
 
 ### Progress log
 
