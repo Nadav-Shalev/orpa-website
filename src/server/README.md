@@ -43,5 +43,17 @@ Authentication (ORPA-003, `auth/`; architecture in `docs/HANDOFF.md` → Authent
 | `auth/access-check.ts` | `GET /api/admin/access-check` handler (admin-only probe, no user data)                         |
 | `auth/provisioning.ts` | create account / set password / reset 2FA (local CLI and tests; Node-loadable)                 |
 
-Schema and conventions: `docs/DATABASE.md`. No content write, publish, or admin-management
-functions exist yet (ORPA-004+); new admin APIs must use `authorize()` with a permission.
+Content engine (ORPA-004, `content/`; specification `docs/ORPA-004_PLAN.md`; shared types and
+validation in `src/lib/content/`):
+
+| File                   | Purpose                                                                                  |
+| ---------------------- | ---------------------------------------------------------------------------------------- |
+| `content/handler.ts`   | `handleContentRequest` — allowlisted route table (method, path, permission), write limit |
+| `content/http.ts`      | JSON body reader (type, size, syntax), request-schema validation, result → response      |
+| `content/result.ts`    | `Result` / `Failure` (stable error codes), `ContentContext` (db, actor, injected clock)  |
+| `content/audit.ts`     | audit `INSERT … SELECT … WHERE <precondition>` for the same batch as the change          |
+| `content/locales.ts`   | one query for locale state (draft, publication, route lock, review, freshness) + mapping |
+| `content/documents.ts` | create / list / read documents; create locales (incl. starting a translation)            |
+
+Schema and conventions: `docs/DATABASE.md`. New admin APIs must use `authorize()` with a
+permission; content routes are added to `contentRoutes` (tested against the documented matrix).

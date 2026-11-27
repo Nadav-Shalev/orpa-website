@@ -657,6 +657,24 @@ RESTRICT` (default NULL) works on the STRICT tables; the CHECK and the foreign k
   `npm run db:migrate:local`, which keeps accounts.) Result after the reset: 3 migrations,
   seed loaded, `db:verify:local` → `quick_check` ok and all 13 checks empty.
 
+### Step 4 — content API skeleton and document operations
+
+- One thin route `src/pages/api/admin/content/[...path].ts` → `handleContentRequest`
+  (`src/server/content/handler.ts`). The middleware already classifies
+  `/api/admin/content/[...path]` as protected (deny by default: full 2FA session, role from D1,
+  same-origin for non-GET). Inside: allowlist route table with a permission per entry
+  (`contentRoutes`, compared with the documented matrix in `tests/db/content-http.test.ts`),
+  unknown path 404, wrong method 405 + `Allow`, `authorize()`, per-user write limit
+  (`content-write:user`, 1200 per 15 minutes, existing HMAC-keyed D1 limiter), JSON body ≤ 300 KiB
+  with exact keys, stable error codes, admin security headers, fail closed (503) without config.
+- Operations: create/list/read documents (client-id idempotency, typed routes, reserved and taken
+  routes, keyset pagination, title search with literal `%`/`_`), create locales (independent or a
+  translation started from the source's published revision, `copy` / `blank`), read a locale's
+  draft. Every batch follows the precondition rule (plan §0b.3).
+- Tests: `tests/db/content-documents.test.ts`, `tests/db/content-http.test.ts` (27 tests,
+  including a real Better Auth two-factor session resolved from D1); helper
+  `tests/db/content-helpers.ts`.
+
 ### Progress log
 
 - 2026-11-26 — Baseline verify passed; `docs/FRONTEND_GUIDELINES.md` created and required by
@@ -713,12 +731,13 @@ preview` covered by `test:runtime`. Local `.wrangler` database reset with both m
 Specification: `docs/ORPA-004_PLAN.md` (approved 2026-11-27). This section records what is
 actually implemented and verified, milestone by milestone.
 
-| Milestone                         | State            | Commit        | Verification                                                                              |
-| --------------------------------- | ---------------- | ------------- | ----------------------------------------------------------------------------------------- |
-| 0. Baseline, docs, plan preserved | done             | see `git log` | baseline `npm run verify` exit 0 (201 / 152 / 22 / 27)                                    |
-| 1. Routing + D1 batch spike       | done (throwaway) | see `git log` | findings below; spike files deleted                                                       |
-| 2. Content model library          | done             | see `git log` | `npm run verify` exit 0 (237 / 152 / 22 / 27); +36 unit tests                             |
-| 3. Migration 0003 + seed          | done             | see `git log` | `npm run verify` exit 0 (237 / 166 / 22 / 27); `db:reset:local` + `db:verify:local` clean |
+| Milestone                           | State            | Commit        | Verification                                                                              |
+| ----------------------------------- | ---------------- | ------------- | ----------------------------------------------------------------------------------------- |
+| 0. Baseline, docs, plan preserved   | done             | see `git log` | baseline `npm run verify` exit 0 (201 / 152 / 22 / 27)                                    |
+| 1. Routing + D1 batch spike         | done (throwaway) | see `git log` | findings below; spike files deleted                                                       |
+| 2. Content model library            | done             | see `git log` | `npm run verify` exit 0 (237 / 152 / 22 / 27); +36 unit tests                             |
+| 3. Migration 0003 + seed            | done             | see `git log` | `npm run verify` exit 0 (237 / 166 / 22 / 27); `db:reset:local` + `db:verify:local` clean |
+| 4. Content API skeleton + documents | done             | see `git log` | see below                                                                                 |
 
 ### Progress log
 

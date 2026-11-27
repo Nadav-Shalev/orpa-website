@@ -383,7 +383,7 @@ delivers media _references_ (with a publish gate) and the translation review/fre
 - [x] 1. Public routing + D1 batch semantics spike (throwaway, findings in HANDOFF)
 - [x] 2. Shared content schemas, validators, and contracts (`src/lib/content/`)
 - [x] 3. Additive migration `0003_content_engine.sql` + seed + schema mirror
-- [ ] 4. Secure content API skeleton and document operations
+- [x] 4. Secure content API skeleton and document operations
 - [ ] 5. Draft saving, concurrency, and checkpoints
 - [ ] 6. Revision history and restoration
 - [ ] 7. Publishing, unpublishing, archiving, and route protection

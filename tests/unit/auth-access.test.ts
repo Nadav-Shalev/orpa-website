@@ -76,12 +76,15 @@ describe('route classification (deny by default)', () => {
       .map((path) => `/${path}`);
     expect(onDemand.sort()).toEqual([
       '/api/admin/access-check',
+      '/api/admin/content/[...path]',
       '/api/auth/[...all]',
       '/api/health',
     ]);
     expect(routeAccess('/api/health')).toBe('public');
     expect(routeAccess('/api/auth/[...all]')).toBe('public');
     expect(routeAccess('/api/admin/access-check')).toBe('protected');
+    // ORPA-004 content API: protected by default (full session + same-origin writes).
+    expect(routeAccess('/api/admin/content/[...path]')).toBe('protected');
 
     // Injected admin pages: exactly sign-in, challenge, enrollment, and the protected home.
     expect(adminRoutes.map(({ pattern }) => [pattern, routeAccess(pattern)])).toEqual([
