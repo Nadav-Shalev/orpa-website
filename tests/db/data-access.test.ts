@@ -37,9 +37,23 @@ describe('findDocumentLocaleByRoute (development seed)', () => {
       translationStatus: 'original',
       archivedAt: null,
     });
+    // Schema-version-1 page content (development seed, ORPA-004).
     expect(page?.draft).toEqual({
+      schemaVersion: 1,
       title: 'אודות (דוגמה)',
-      blocks: [{ type: 'paragraph', text: 'תוכן לדוגמה בלבד.' }],
+      seo: {},
+      sections: [
+        {
+          id: 'dev-sec-about-1',
+          type: 'richText',
+          body: {
+            type: 'doc',
+            content: [
+              { type: 'paragraph', content: [{ type: 'text', text: 'תוכן לדוגמה בלבד.' }] },
+            ],
+          },
+        },
+      ],
     });
   });
 

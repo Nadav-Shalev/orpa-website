@@ -637,6 +637,26 @@ RESTRICT` (default NULL) works on the STRICT tables; the CHECK and the foreign k
 - **Validation library:** `astro/zod` (Zod 4.6.7 re-exported by Astro 7.4.13 — `export * from
 'zod/v4'`); no new package (owner-approved).
 
+### Step 3 — migration `0003_content_engine.sql`
+
+- Additive migration exactly as specified in the plan §4 (columns, triggers, views, indexes); see
+  `docs/DATABASE.md` → "Content engine additions". `migrations.test.ts` exact lists extended; new
+  `tests/db/content-migration.test.ts` (14 tests: columns, CHECKs, every trigger, both freshness
+  views including the owner's H5/E3/H6 scenario at SQL level, and 0003 applied on top of a
+  0001 + 0002 database with legacy rows). ORPA-002 suites (`revisions`, `translations`,
+  `constraints`) pass unchanged; `data-access.test.ts` only got the new seed content.
+- `tests/db/helpers.ts#createTestDatabase` gained a `prepare` option (build an older schema
+  before the Miniflare proxy opens).
+- Dev seed rewritten to schema-v1 canonical content with approval tuples and provenance;
+  `document_categories` no longer seeded (deprecated).
+- **Local database reset (side effect, 2026-11-27):** `npm run db:reset:local` was run to load
+  0003 + the new seed. It **deleted the local accounts** created for the ORPA-003 owner
+  acceptance. Recreate them before manual testing:
+  `npm run auth:accounts:local -- create --email … --name … --role admin|editor`, then enroll
+  TOTP again. (Lesson recorded: apply new migrations to an existing local DB with
+  `npm run db:migrate:local`, which keeps accounts.) Result after the reset: 3 migrations,
+  seed loaded, `db:verify:local` → `quick_check` ok and all 13 checks empty.
+
 ### Progress log
 
 - 2026-11-26 — Baseline verify passed; `docs/FRONTEND_GUIDELINES.md` created and required by
@@ -693,11 +713,12 @@ preview` covered by `test:runtime`. Local `.wrangler` database reset with both m
 Specification: `docs/ORPA-004_PLAN.md` (approved 2026-11-27). This section records what is
 actually implemented and verified, milestone by milestone.
 
-| Milestone                         | State            | Commit        | Verification                                                  |
-| --------------------------------- | ---------------- | ------------- | ------------------------------------------------------------- |
-| 0. Baseline, docs, plan preserved | done             | see `git log` | baseline `npm run verify` exit 0 (201 / 152 / 22 / 27)        |
-| 1. Routing + D1 batch spike       | done (throwaway) | see `git log` | findings below; spike files deleted                           |
-| 2. Content model library          | done             | see `git log` | `npm run verify` exit 0 (237 / 152 / 22 / 27); +36 unit tests |
+| Milestone                         | State            | Commit        | Verification                                                                              |
+| --------------------------------- | ---------------- | ------------- | ----------------------------------------------------------------------------------------- |
+| 0. Baseline, docs, plan preserved | done             | see `git log` | baseline `npm run verify` exit 0 (201 / 152 / 22 / 27)                                    |
+| 1. Routing + D1 batch spike       | done (throwaway) | see `git log` | findings below; spike files deleted                                                       |
+| 2. Content model library          | done             | see `git log` | `npm run verify` exit 0 (237 / 152 / 22 / 27); +36 unit tests                             |
+| 3. Migration 0003 + seed          | done             | see `git log` | `npm run verify` exit 0 (237 / 166 / 22 / 27); `db:reset:local` + `db:verify:local` clean |
 
 ### Progress log
 

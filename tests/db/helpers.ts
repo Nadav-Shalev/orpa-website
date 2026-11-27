@@ -18,12 +18,25 @@ export interface TestDatabase {
   dispose: () => Promise<void>;
 }
 
+export interface TestDatabaseOptions {
+  /** Also load db/seed/development.sql. */
+  seed?: boolean;
+  /**
+   * Replaces the default "apply every migration" step (e.g. to build an older schema first). Runs
+   * with the wrangler CLI before the Miniflare proxy opens.
+   */
+  prepare?: (wrangler: (...args: string[]) => string) => void;
+}
+
 /**
  * A fresh, disposable local D1 database with every migration applied by the real wrangler CLI.
  * `seed: true` also loads db/seed/development.sql. All CLI writes happen before the Miniflare
  * proxy opens, so two processes never write the same SQLite file at once.
  */
-export async function createTestDatabase({ seed = false } = {}): Promise<TestDatabase> {
+export async function createTestDatabase({
+  seed = false,
+  prepare,
+}: TestDatabaseOptions = {}): Promise<TestDatabase> {
   const persistDir = mkdtempSync(join(tmpdir(), 'orpa-d1-test-'));
   const wrangler = (...args: string[]) =>
     execFileSync(process.execPath, [wranglerBin, ...args, '--local', '--persist-to', persistDir], {
@@ -32,7 +45,8 @@ export async function createTestDatabase({ seed = false } = {}): Promise<TestDat
       env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' },
     });
 
-  wrangler('d1', 'migrations', 'apply', 'DB');
+  if (prepare) prepare(wrangler);
+  else wrangler('d1', 'migrations', 'apply', 'DB');
   if (seed) wrangler('d1', 'execute', 'DB', '--file=db/seed/development.sql');
 
   // wrangler's --persist-to adds a `v3` subdirectory; getPlatformProxy's persist path does not.

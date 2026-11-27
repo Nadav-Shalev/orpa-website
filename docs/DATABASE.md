@@ -1,6 +1,6 @@
 # DATABASE.md — Cloudflare D1 Schema & Local Database
 
-Reference for the application database introduced in ORPA-002. The schema itself lives in
+Reference for the application database introduced in ORPA-002 (extended in ORPA-003 and ORPA-004). The schema itself lives in
 `migrations/` (heavily commented SQL); this file explains the model, the conventions, and how to
 work with the **local** database. Project state and decisions: `docs/HANDOFF.md`.
 
@@ -100,6 +100,36 @@ a credential account, enrolled users have a verified TOTP row, and `two_factor` 
 enrolled users. `db/queries/inspect.sql` shows counts and per-user role/2FA status — never secrets,
 hashes, or tokens.
 
+## Content engine additions (migration `0003_content_engine.sql`, ORPA-004)
+
+Additive only (new nullable columns, triggers, views, indexes); 0001 and 0002 are unchanged.
+Specification: `docs/ORPA-004_PLAN.md`.
+
+| Object                                                                                        | Purpose                                                                                                                                                                                                                                                                                                                                                     |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `document_locales.draft_saved_at`, `draft_saved_by`                                           | When / by whom the draft was last replaced (autosave, restore, translation). `draft_saved_by` is a soft reference to `users.id`.                                                                                                                                                                                                                            |
+| `document_locales.draft_save_id`                                                              | Id of the last request that replaced the draft (autosave `saveId`, restore/translation `requestId`) — recognizes a retry of that request (see "Autosave and idempotency").                                                                                                                                                                                  |
+| `document_locales.translation_approved_draft_version`, `…_source_revision_id`, `…_at`, `…_by` | **Draft-level, version-bound translation approval:** a human approved exactly this draft version against this published source revision. Any later draft change moves `draft_version`, so the approval no longer matches. Kept as a record of the last approval. `…_source_revision_id` references `content_revisions(id)`.                                 |
+| `content_revisions.translation_source_revision_id`                                            | **Immutable provenance** of a published translation revision: the source's published revision it was approved against. Only on `published` revisions, only pointing at a published revision of another locale of the same document (trigger).                                                                                                               |
+| `content_revisions.checkpoint_reason`                                                         | `auto`, `manual`, `before_restore`, `restore`, `before_translation`; NULL for published revisions (trigger) and for checkpoints written before 0003.                                                                                                                                                                                                        |
+| Trigger `document_locales_approval_matches_draft`                                             | `translation_status = 'approved'` only while the approval tuple matches the current `draft_version` and the draft's source revision, which must be published. Fires on `UPDATE OF draft_version, translation_status, translation_approved_draft_version, translation_approved_source_revision_id` (statements that move only other columns are unaffected). |
+| Trigger `content_revisions_provenance_valid` / `content_revisions_published_has_no_reason`    | Provenance and checkpoint-reason rules above.                                                                                                                                                                                                                                                                                                               |
+| Trigger `documents_type_immutable`                                                            | Content validation depends on the type; it never changes.                                                                                                                                                                                                                                                                                                   |
+| View `draft_translation_freshness`                                                            | Explicit name for the 0001 view `translation_freshness` (kept unchanged): is the **draft** based on the source's current published revision?                                                                                                                                                                                                                |
+| View `published_translation_freshness`                                                        | Is the **live** translation outdated? Compares the provenance of the currently published translation revision with the source's current published revision. Approving or editing an unpublished draft never changes it.                                                                                                                                     |
+| Indexes                                                                                       | Partial indexes on `restored_from_revision_id`, both `translation_source_revision_id` columns, and `translation_approved_source_revision_id` (retention reference checks, FK checks on delete).                                                                                                                                                             |
+
+**`translation_status` semantics since 0003:** `original` = authored in this locale; `ai_draft` =
+translation whose **review is required** (machine or human — a documented compromise to avoid a
+table rebuild; the API calls it `review: 'required'` and never exposes `ai_draft`); `approved` =
+the exact current draft version is approved (enforced by the trigger). Rows written before 0003
+with `approved` but no approval tuple are treated as review-required (fail closed) and reported by
+`db/queries/verify.sql`.
+
+**Deprecated:** `document_categories` (document-global and unversioned). Article category
+assignments now live in each locale's content (`categoryIds`) and become public only when that
+locale is published. The table is no longer read or written; dropping it needs owner approval.
+
 ### Route paths
 
 `route_path` is the full canonical public path, **including the locale prefix**, stored decoded
@@ -141,8 +171,14 @@ The read-only view **`translation_freshness`** reports one row per translation w
 
 Editing or autosaving the source **draft**, or recording a source checkpoint, never changes the
 source's published revision, so it never makes a translation outdated. Nothing in the database
-updates, re-translates, or publishes a translation automatically; re-approval (pointing
-`translation_source_revision_id` at the new published revision) is an explicit action (ORPA-004).
+updates, re-translates, or publishes a translation automatically.
+
+**Since 0003 (ORPA-004)** `translation_source_revision_id` on `document_locales` is the source of
+the **current draft**, so this view answers a draft question and is also available as
+`draft_translation_freshness`. Freshness of the **public** translation comes from
+`published_translation_freshness`, which reads the immutable provenance of the currently
+published translation revision: approving a new draft against a newer source revision leaves the
+live translation outdated until that draft is published (owner correction, 2026-11-27).
 
 ## Commands (all local)
 
@@ -176,8 +212,12 @@ Wrangler telemetry can be disabled with `WRANGLER_SEND_METRICS=false`.
 ## Development seed
 
 `db/seed/development.sql` is **development-only** fake data (no client data, no Wix content, no
-real contact details): an About page (Hebrew original + approved English translation, both
-published), an article (Hebrew draft + English AI draft, outdated because the source is
-unpublished), an archived practice area, one category, one media record, `contact` /
-`social_links` settings with `example.com` placeholders, and two audit events. It contains **no
-accounts** — create local accounts with `npm run auth:accounts:local` (fake addresses).
+real contact details), with schema-version-1 content in canonical JSON: an About page (Hebrew
+original published; English translation approved at its current draft version and published with
+provenance, so it is fresh — `/he/about` is still served by the prerendered placeholder), an
+article (Hebrew published in the sample category plus a newer unpublished draft; English
+translation whose review is required, unpublished), an archived practice area, one category
+definition, one media record, `contact` / `social_links` settings with `example.com`
+placeholders, and two audit events. It contains **no accounts** — create local accounts with
+`npm run auth:accounts:local` (fake addresses). `db:reset:local` deletes local accounts; to add
+a new migration to an existing local database without losing accounts, use `db:migrate:local`.

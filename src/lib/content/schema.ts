@@ -235,7 +235,8 @@ export function emptyContent<T extends DocumentType>(type: T): ContentByType[T] 
   return contents[type];
 }
 
-function toIssues(error: z.ZodError): ContentIssue[] {
+/** Zod issues as content issues: locations and stable codes only (never input values). */
+export function zodIssues(error: z.ZodError): ContentIssue[] {
   const issues: ContentIssue[] = [];
   for (const issue of error.issues) {
     const path = issue.path.map((part) => (typeof part === 'number' ? part : String(part)));
@@ -263,7 +264,7 @@ export function validateDraftContent<T extends DocumentType>(
   value: unknown,
 ): DraftValidation<T> {
   const result = schemas[type].safeParse(value);
-  if (!result.success) return { ok: false, issues: toIssues(result.error) };
+  if (!result.success) return { ok: false, issues: zodIssues(result.error) };
   const json = canonicalJson(result.data);
   if (byteLength(json) > contentLimits.maxContentBytes) {
     return { ok: false, issues: [{ path: [], code: 'too_big' }] };

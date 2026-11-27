@@ -20,11 +20,37 @@ SELECT r.id AS revision_ahead_of_draft
   JOIN document_locales AS dl ON dl.id = r.document_locale_id
  WHERE r.draft_version > dl.draft_version;
 
--- Categories apply to articles only.
+-- Categories apply to articles only. (document_categories is deprecated since ORPA-004 —
+-- assignments live in article content — but old rows must still respect the rule.)
 SELECT dc.document_id AS non_article_with_category, dc.category_id
   FROM document_categories AS dc
   JOIN documents AS d ON d.id = dc.document_id
  WHERE d.type <> 'article';
+
+-- Content engine (ORPA-004, migration 0003).
+-- Archiving clears every locale's published pointer; an archived document is never live.
+SELECT dl.id AS archived_document_with_published_locale
+  FROM document_locales AS dl
+  JOIN documents AS d ON d.id = dl.document_id
+ WHERE d.archived_at IS NOT NULL AND dl.published_revision_id IS NOT NULL;
+
+-- 'approved' describes exactly the current draft version, approved against the draft's source.
+SELECT id AS approved_translation_without_matching_approval
+  FROM document_locales
+ WHERE translation_status = 'approved'
+   AND (translation_approved_draft_version IS NOT draft_version
+        OR translation_approved_source_revision_id IS NOT translation_source_revision_id);
+
+-- A live translation records the source revision it was approved against (provenance).
+SELECT dl.id AS published_translation_without_provenance
+  FROM document_locales AS dl
+  JOIN content_revisions AS r ON r.id = dl.published_revision_id
+ WHERE dl.translation_status <> 'original' AND r.translation_source_revision_id IS NULL;
+
+-- Published revisions never carry a checkpoint reason.
+SELECT id AS published_revision_with_checkpoint_reason
+  FROM content_revisions
+ WHERE revision_type = 'published' AND checkpoint_reason IS NOT NULL;
 
 -- Timestamps never go backwards.
 SELECT id AS document_updated_before_created FROM documents WHERE updated_at < created_at;

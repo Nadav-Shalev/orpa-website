@@ -4,7 +4,7 @@ import { queryAll } from '@/server/db/query';
 
 import { createTestDatabase, type TestDatabase } from './helpers';
 
-// 0001 (content) + 0002 (users and authentication, ORPA-003).
+// 0001 (content) + 0002 (users and authentication, ORPA-003); 0003 (ORPA-004) adds no tables.
 const tables = [
   'audit_events',
   'auth_accounts',
@@ -41,6 +41,7 @@ describe('migrations on a fresh local database', () => {
     expect(rows.map((row) => row.name)).toEqual([
       '0001_initial_schema.sql',
       '0002_auth_foundation.sql',
+      '0003_content_engine.sql',
     ]);
   });
 
@@ -64,7 +65,7 @@ describe('migrations on a fresh local database', () => {
     expect(appTables.every((row) => row.strict === 1)).toBe(true);
   });
 
-  it('creates the expected indexes, triggers, and view', async () => {
+  it('creates the expected indexes, triggers, and views', async () => {
     const rows = await queryAll<{ type: string; name: string }>(
       t.db,
       `SELECT type, name FROM sqlite_master
@@ -78,8 +79,12 @@ describe('migrations on a fresh local database', () => {
       { type: 'index', name: 'auth_sessions_user_idx' },
       { type: 'index', name: 'auth_verifications_identifier_idx' },
       { type: 'index', name: 'content_revisions_locale_type_created_idx' },
+      { type: 'index', name: 'content_revisions_provenance_idx' },
+      { type: 'index', name: 'content_revisions_restored_from_idx' },
       { type: 'index', name: 'document_categories_category_idx' },
+      { type: 'index', name: 'document_locales_approved_source_idx' },
       { type: 'index', name: 'document_locales_locale_published_idx' },
+      { type: 'index', name: 'document_locales_translation_revision_idx' },
       { type: 'index', name: 'document_locales_translation_source_idx' },
       { type: 'index', name: 'documents_type_archived_idx' },
       { type: 'index', name: 'media_assets_uploaded_idx' },
@@ -87,7 +92,13 @@ describe('migrations on a fresh local database', () => {
       { type: 'trigger', name: 'audit_events_no_update' },
       { type: 'trigger', name: 'content_revisions_immutable' },
       { type: 'trigger', name: 'content_revisions_keep_published' },
+      { type: 'trigger', name: 'content_revisions_provenance_valid' },
+      { type: 'trigger', name: 'content_revisions_published_has_no_reason' },
+      { type: 'trigger', name: 'document_locales_approval_matches_draft' },
       { type: 'trigger', name: 'document_locales_publish_requires_published_revision' },
+      { type: 'trigger', name: 'documents_type_immutable' },
+      { type: 'view', name: 'draft_translation_freshness' },
+      { type: 'view', name: 'published_translation_freshness' },
       { type: 'view', name: 'translation_freshness' },
     ]);
   });
@@ -124,6 +135,7 @@ describe('migrations on a fresh local database', () => {
       '(document_id) -> documents(id)',
       '(document_id, translation_source_locale_id) -> document_locales(document_id, id)',
       '(id, published_revision_id) -> content_revisions(document_locale_id, id)',
+      '(translation_approved_source_revision_id) -> content_revisions(id)',
       '(translation_source_locale_id, translation_source_revision_id) -> content_revisions(document_locale_id, id)',
     ]);
   });
