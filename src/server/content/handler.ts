@@ -13,7 +13,9 @@ import type { z } from 'astro/zod';
 import {
   CONTENT_API_BASE,
   createDocumentRequest,
+  checkpointRequest,
   createLocaleRequest,
+  restoreRequest,
   saveDraftRequest,
 } from '@/lib/content/api';
 import { contentIdPattern } from '@/lib/content/rich-text';
@@ -34,6 +36,13 @@ import {
 } from './documents';
 import { saveDraft } from './drafts';
 import { parseWith, readJsonBody, toResponse } from './http';
+import {
+  createCheckpoint,
+  getRevision,
+  listRevisions,
+  parseRevisionListQuery,
+  restoreRevision,
+} from './revisions';
 import { fail, type ContentContext, type Result } from './result';
 
 export type ContentMethod = 'GET' | 'POST' | 'PUT' | 'PATCH';
@@ -102,6 +111,24 @@ export const contentRoutes: readonly ContentRoute[] = [
   get('locales/:localeId', 'content.edit', (ctx) => getDraft(ctx.db, ctx.params.localeId ?? '')),
   write('PUT', 'locales/:localeId/draft', 'content.edit', saveDraftRequest, (ctx, body) =>
     saveDraft(ctx, ctx.params.localeId ?? '', body),
+  ),
+  write('POST', 'locales/:localeId/checkpoints', 'content.edit', checkpointRequest, (ctx, body) =>
+    createCheckpoint(ctx, ctx.params.localeId ?? '', body),
+  ),
+  get('locales/:localeId/revisions', 'content.edit', async (ctx) => {
+    const query = parseRevisionListQuery(ctx.url.searchParams);
+    return query.ok ? listRevisions(ctx.db, ctx.params.localeId ?? '', query.value) : query;
+  }),
+  get('locales/:localeId/revisions/:revisionId', 'content.edit', (ctx) =>
+    getRevision(ctx.db, ctx.params.localeId ?? '', ctx.params.revisionId ?? ''),
+  ),
+  write(
+    'POST',
+    'locales/:localeId/revisions/:revisionId/restore',
+    'content.edit',
+    restoreRequest,
+    (ctx, body) =>
+      restoreRevision(ctx, ctx.params.localeId ?? '', ctx.params.revisionId ?? '', body),
   ),
 ];
 

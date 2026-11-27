@@ -31,6 +31,10 @@ const expectedRoutes: Record<string, string> = {
   'POST documents/:documentId/locales': 'content.edit',
   'GET locales/:localeId': 'content.edit',
   'PUT locales/:localeId/draft': 'content.edit',
+  'POST locales/:localeId/checkpoints': 'content.edit',
+  'GET locales/:localeId/revisions': 'content.edit',
+  'GET locales/:localeId/revisions/:revisionId': 'content.edit',
+  'POST locales/:localeId/revisions/:revisionId/restore': 'content.edit',
 };
 
 describe('route table', () => {

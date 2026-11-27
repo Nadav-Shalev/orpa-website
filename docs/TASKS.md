@@ -385,7 +385,7 @@ delivers media _references_ (with a publish gate) and the translation review/fre
 - [x] 3. Additive migration `0003_content_engine.sql` + seed + schema mirror
 - [x] 4. Secure content API skeleton and document operations
 - [x] 5. Draft saving, concurrency, and checkpoints
-- [ ] 6. Revision history and restoration
+- [x] 6. Revision history and restoration
 - [ ] 7. Publishing, unpublishing, archiving, and route protection
 - [ ] 8. Translation approval and publication provenance
 - [ ] 9. Category management and versioned assignments

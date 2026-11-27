@@ -691,6 +691,22 @@ RESTRICT` (default NULL) works on the STRICT tables; the CHECK and the foreign k
   15-minute auto checkpoints, session-end capture, FK-coverage introspection, retention (30 +
   referenced, audited counts), pruning failure never fails a save, approval invalidated by a save.
 
+### Step 6 — revision history and restoration
+
+- `src/server/content/revisions.ts`: `createCheckpoint` (manual, idempotent per draft version),
+  `listRevisions` (metadata only, newest first, keyset on `revision_number`, `isLive`,
+  `wasLiveAtLastArchive`), `getRevision` (content upgraded to the current schema),
+  `restoreRevision` (idempotent by `requestId`) on top of `replaceDraft` — the shared one-batch
+  draft replacement (safety checkpoint, optional marker, `updated_at`, audit, CAS update last)
+  that the translation hook reuses later. Routes: `POST locales/:id/checkpoints`,
+  `GET locales/:id/revisions`, `GET locales/:id/revisions/:revisionId`,
+  `POST locales/:id/revisions/:revisionId/restore` (all `content.edit`).
+- Tests: `tests/db/content-revisions.test.ts` (10): manual checkpoint idempotency + audit, stale
+  / archived refusals with unchanged tables, pagination and filters, per-locale isolation of
+  revision reads, restore → new version with `before_restore` + `restore` rows and untouched
+  history/publication, replay and key reuse, restore vs autosave race (exactly one wins), and an
+  FK failure inside the batch (pruned source) applying nothing.
+
 ### Progress log
 
 - 2026-11-26 — Baseline verify passed; `docs/FRONTEND_GUIDELINES.md` created and required by
@@ -755,6 +771,7 @@ actually implemented and verified, milestone by milestone.
 | 3. Migration 0003 + seed            | done             | see `git log` | `npm run verify` exit 0 (237 / 166 / 22 / 27); `db:reset:local` + `db:verify:local` clean |
 | 4. Content API skeleton + documents | done             | see `git log` | `npm run verify` exit 0 (237 / 193 / 22 / 27)                                             |
 | 5. Drafts, concurrency, checkpoints | done             | see `git log` | `npm run verify` exit 0 (237 / 211 / 22 / 27)                                             |
+| 6. Revision history and restore     | done             | see `git log` | `npm run verify` exit 0 (237 / 221 / 22 / 27)                                             |
 
 ### Progress log
 
