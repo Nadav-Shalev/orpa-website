@@ -46,14 +46,20 @@ Authentication (ORPA-003, `auth/`; architecture in `docs/HANDOFF.md` → Authent
 Content engine (ORPA-004, `content/`; specification `docs/ORPA-004_PLAN.md`; shared types and
 validation in `src/lib/content/`):
 
-| File                   | Purpose                                                                                  |
-| ---------------------- | ---------------------------------------------------------------------------------------- |
-| `content/handler.ts`   | `handleContentRequest` — allowlisted route table (method, path, permission), write limit |
-| `content/http.ts`      | JSON body reader (type, size, syntax), request-schema validation, result → response      |
-| `content/result.ts`    | `Result` / `Failure` (stable error codes), `ContentContext` (db, actor, injected clock)  |
-| `content/audit.ts`     | audit `INSERT … SELECT … WHERE <precondition>` for the same batch as the change          |
-| `content/locales.ts`   | one query for locale state (draft, publication, route lock, review, freshness) + mapping |
-| `content/documents.ts` | create / list / read documents; create locales (incl. starting a translation)            |
+| File                      | Purpose                                                                                  |
+| ------------------------- | ---------------------------------------------------------------------------------------- |
+| `content/handler.ts`      | `handleContentRequest` — allowlisted route table (method, path, permission), write limit |
+| `content/http.ts`         | JSON body reader (type, size, syntax), request-schema validation, result → response      |
+| `content/result.ts`       | `Result` / `Failure` (stable error codes), `ContentContext` (db, actor, injected clock)  |
+| `content/audit.ts`        | audit `INSERT … SELECT … WHERE <precondition>` for the same batch as the change          |
+| `content/locales.ts`      | one query for locale state (draft, publication, route lock, review, freshness) + mapping |
+| `content/documents.ts`    | create / list / read documents; create locales (incl. starting a translation)            |
+| `content/drafts.ts`       | autosave: compare-and-set, idempotent replay, automatic checkpoints                      |
+| `content/revisions.ts`    | checkpoints, retention, history, restore (`replaceDraft`)                                |
+| `content/publishing.ts`   | publish, unpublish, archive, unarchive, route changes (everything public-facing)         |
+| `content/translations.ts` | version-bound approval, detach, provider hook `applyTranslationDraft`                    |
+| `content/categories.ts`   | category definitions (assignments live in article content)                               |
+| `content/public.ts`       | the only reader for visitors: `getPublishedByRoute`, `listPublished`                     |
 
 Schema and conventions: `docs/DATABASE.md`. New admin APIs must use `authorize()` with a
 permission; content routes are added to `contentRoutes` (tested against the documented matrix).

@@ -11,7 +11,7 @@ Status values: **Not Started / In Progress / Blocked / Partial / Completed**.
 | ORPA-001 | Project Foundation               | Completed   | —              |
 | ORPA-002 | Cloudflare Runtime & Database    | Completed   | ORPA-001       |
 | ORPA-003 | Authentication & Authorization   | Completed   | ORPA-002       |
-| ORPA-004 | Content Management Engine        | In Progress | ORPA-002, 003  |
+| ORPA-004 | Content Management Engine        | Completed   | ORPA-002, 003  |
 | ORPA-005 | Public Website                   | Not Started | ORPA-004       |
 | ORPA-006 | Admin Dashboard & Inline Editing | Not Started | ORPA-003, 004  |
 | ORPA-007 | Integrations & Wix Migration     | Not Started | ORPA-004, 005  |
@@ -370,8 +370,10 @@ Details: HANDOFF → Open Issues & Blockers and Authentication → Security limi
 
 ## ORPA-004 — Content Management Engine
 
-**Status:** In Progress (implementation authorized by the owner on 2026-11-27) ·
-**Dependencies:** ORPA-002, ORPA-003
+**Status:** Completed (2026-11-27) — implementation and automated verification passed;
+**awaiting owner acceptance** (checklist: `docs/HANDOFF.md` → "ORPA-004 owner acceptance
+checklist"). Local only: not pushed, not deployed, no remote Cloudflare resources. ·
+**Dependencies:** ORPA-002, ORPA-003 · **Commits:** `eb6ba58` … `f464fa5` + close-out commit
 **Specification:** [`docs/ORPA-004_PLAN.md`](ORPA-004_PLAN.md) — the approved plan (Revision 2 +
 final clarifications) is authoritative. Scope changes against the original draft checklist (owner
 decisions): R2 uploads/media library and AI translation generation are **deferred**; ORPA-004
@@ -390,27 +392,49 @@ delivers media _references_ (with a publish gate) and the translation review/fre
 - [x] 8. Translation approval and publication provenance
 - [x] 9. Category management and versioned assignments
 - [x] 10. Minimal public CMS delivery (C1 hybrid)
-- [ ] 11. Final verification and documentation close-out
+- [x] 11. Final verification and documentation close-out
 
 ### Acceptance criteria
 
 See `docs/ORPA-004_PLAN.md` §15 (ticked here only when verified):
 
-- [ ] Safe document creation and editing; he/en locales independent
-- [ ] Autosave concurrency protection and reliable retries (replay, conflicts, key reuse)
-- [ ] Explicit publication without a build or deployment; independent he/en publication
-- [ ] Immutable revision history, checkpoints with retention, restoration
-- [ ] Version-bound translation approval; published freshness from immutable provenance
-- [ ] Safe archival and recovery (unarchive never republishes)
-- [ ] Route changes only before first publication, with optimistic concurrency
-- [ ] Category assignments respect publication boundaries
-- [ ] Server-side permission enforcement on every endpoint; failed CAS never succeeds or audits
-- [ ] End-to-end HTTP tests against the local Workers + D1 runtime
-- [ ] `npm run verify` passing; local DB inspect/verify clean; docs updated; clean tree
+- [x] Safe document creation and editing; he/en locales independent — `content-documents`,
+      `content-drafts`, `content-publishing` (one-language publish), runtime E2E
+- [x] Autosave concurrency protection and reliable retries (replay, conflicts, key reuse) —
+      `content-drafts` (18 tests incl. concurrent saves and duplicates)
+- [x] Explicit publication without a build or deployment; independent he/en publication —
+      runtime `content.test.ts` on `astro preview` (visible on the next request, `no-store`)
+- [x] Immutable revision history, checkpoints with retention, restoration — `content-revisions`,
+      `content-drafts` (retention 30 + referenced, FK coverage), `content-migration`
+- [x] Version-bound translation approval; published freshness from immutable provenance —
+      `content-translations` (owner's H5/E3/H6 scenario), `content-migration`
+- [x] Safe archival and recovery (unarchive never republishes) — `content-archive-routes`,
+      runtime E2E
+- [x] Route changes only before first publication, with optimistic concurrency —
+      `content-archive-routes` (`route_conflict`, `route_locked`, races)
+- [x] Category assignments respect publication boundaries — `content-categories`
+- [x] Server-side permission enforcement on every endpoint; failed CAS never succeeds or audits
+      — `content-http` (matrix, denied states, real 2FA session) + before/after snapshots in
+      every conflict test
+- [x] End-to-end HTTP tests against the local Workers + D1 runtime — `tests/runtime/content.test.ts`
+      (12 tests)
+- [x] `npm run verify` passing; local DB inspect/verify clean; docs updated; clean tree — final
+      run exit 0 (248 / 264 / 24 / 39); `db:verify:local` clean; tree clean after the close-out
+      commit
 
-**Verification results:** baseline before any ORPA-004 change (2026-11-27, `072630a`):
-`npm run verify` exit 0 — unit + component 201/201, D1 152/152, build-output 22/22, runtime 27/27,
-`astro check` 0 errors. **Outstanding issues:** —
+### Verification results (2026-11-27, Node 24.22.3, Windows 11)
+
+| Command / check                                  | Result                                                                                                                                               |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Baseline `npm run verify` on `072630a` (before)  | Pass — exit 0 (201 / 152 / 22 / 27)                                                                                                                  |
+| `npm run verify` after each milestone 2–10       | Pass — exit 0 each time (counts in `docs/HANDOFF.md` → ORPA-004 progress)                                                                            |
+| Final `npm run verify` (close-out)               | Pass — exit 0: 248 / 264 / 24 / 39; `astro check` 0/0/0; `npm audit` 0                                                                               |
+| `db:reset:local` (Step 3) / `db:verify:local`    | 3 migrations + seed; `quick_check` ok, 13 checks empty                                                                                               |
+| Manual `astro dev` smoke test (seeded local D1)  | Published article 200 + `no-store`, draft text absent; unpublished / archived / unknown 404; static `/he/about` unchanged; content API anonymous 401 |
+| Secret scan of all files changed since `072630a` | Clean                                                                                                                                                |
+
+**Outstanding issues:** owner manual acceptance pending; release considerations and the media
+dependency are listed in `docs/HANDOFF.md` → Open Issues & Blockers.
 
 ## ORPA-005 — Public Website
 

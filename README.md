@@ -4,11 +4,12 @@ Bilingual (Hebrew RTL / English LTR) law-firm website with a custom CMS, planned
 `orpadolev.com`. Built with Astro, TypeScript, React, and Tailwind CSS, running on Cloudflare
 Workers with a Cloudflare D1 database (R2 media storage comes later).
 
-**Current stage:** ORPA-003 (admin sign-in with mandatory two-factor authentication) is
-**completed and owner-accepted**, on top of the Cloudflare runtime and a **local** D1 database
-(placeholder pages, no CMS yet). The next milestone, ORPA-004, has not started. Not
-production-ready (see `docs/HANDOFF.md` → Open Issues). Nothing is deployed and no Cloudflare
-account is needed.
+**Current stage:** ORPA-004 (content management engine) is **implemented and automatically
+verified, awaiting owner acceptance**, on top of ORPA-003 (admin sign-in with mandatory two-factor
+authentication, owner-accepted) and the Cloudflare runtime with a **local** D1 database. The
+content engine has a secure API (`/api/admin/content/*`) and published content appears on the site
+immediately; there is no admin editor UI yet (ORPA-006). Not production-ready (see
+`docs/HANDOFF.md` → Open Issues). Nothing is deployed and no Cloudflare account is needed.
 
 | Read this                                                    | For                                                     |
 | ------------------------------------------------------------ | ------------------------------------------------------- |
@@ -17,6 +18,7 @@ account is needed.
 | [`docs/TASKS.md`](docs/TASKS.md)                             | Roadmap and task checklists                             |
 | [`docs/DATABASE.md`](docs/DATABASE.md)                       | Database schema, local database commands, migrations    |
 | [`docs/FRONTEND_GUIDELINES.md`](docs/FRONTEND_GUIDELINES.md) | Frontend engineering standards                          |
+| [`docs/ORPA-004_PLAN.md`](docs/ORPA-004_PLAN.md)             | Approved content engine specification                   |
 
 ---
 
@@ -65,15 +67,16 @@ npm run dev
 Open <http://localhost:4321>. The dev server runs the real Cloudflare Workers runtime (workerd)
 with the local database.
 
-| URL           | Page                                                            |
-| ------------- | --------------------------------------------------------------- |
-| `/`           | Redirects to `/he` (HTTP 302)                                   |
-| `/he`         | Hebrew home (RTL)                                               |
-| `/he/about`   | Hebrew placeholder page                                         |
-| `/en`         | English home (LTR)                                              |
-| `/en/about`   | English placeholder page                                        |
-| `/api/health` | `{"status":"ok","database":"ok"}` — database check              |
-| `/admin`      | Admin area — sign-in with two-factor authentication (see below) |
+| URL                       | Page                                                                                    |
+| ------------------------- | --------------------------------------------------------------------------------------- |
+| `/`                       | Redirects to `/he` (HTTP 302)                                                           |
+| `/he`                     | Hebrew home (RTL)                                                                       |
+| `/he/about`               | Hebrew placeholder page                                                                 |
+| `/en`                     | English home (LTR)                                                                      |
+| `/en/about`               | English placeholder page                                                                |
+| `/api/health`             | `{"status":"ok","database":"ok"}` — database check                                      |
+| `/admin`                  | Admin area — sign-in with two-factor authentication (see below)                         |
+| `/he/articles/…`, `/en/…` | Published CMS content, rendered on demand from the local database (404 until published) |
 
 URLs have no trailing slash. In `npm run preview` (and production) `/he/` redirects permanently
 (301) to `/he`; `npm run dev` answers such URLs with 404 and `/` with 301 instead of 302 — both are
@@ -171,6 +174,7 @@ continuing.
 
 ## Not part of this stage
 
-No CMS editing, admin dashboard, media storage, Cloudflare account resources, deployment, DNS
-changes, or Wix connection exist yet (the admin area currently only signs you in). The database
-exists only locally. See `docs/TASKS.md` for the roadmap.
+No admin dashboard or content editor UI (content is managed through the API for now), no media
+uploads or image delivery, no Cloudflare account resources, deployment, DNS changes, or Wix
+connection. The database exists only locally. See `docs/TASKS.md` for the roadmap and
+`docs/ORPA-004_PLAN.md` for the content engine.

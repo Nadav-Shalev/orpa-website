@@ -1,8 +1,8 @@
 # HANDOFF.md — Project State & Continuity
 
-> Main source of truth for the current project state. **Last updated: 2026-11-27**, during
-> ORPA-004 (implementation in progress). If anything here disagrees with the repository, trust the
-> repository and fix this file.
+> Main source of truth for the current project state. **Last updated: 2026-11-27**, at the end of
+> the ORPA-004 implementation (automated verification passed; **owner acceptance pending**). If
+> anything here disagrees with the repository, trust the repository and fix this file.
 
 ---
 
@@ -131,8 +131,9 @@ migrations`), **no `database_id`** (not needed locally; verified). The adapter a
 
 ### Planned services (not implemented)
 
-R2 (ORPA-004), Tiptap (ORPA-004/006), email delivery provider (ORPA-007), translation API
-(ORPA-004). (Better Auth is implemented — ORPA-003.)
+R2 + media delivery (media milestone; reassess before ORPA-005), Tiptap editor (ORPA-006), email
+delivery provider (ORPA-007), AI translation provider (future; ORPA-004 provides the hook). (Better
+Auth is implemented — ORPA-003; the content engine — ORPA-004.)
 
 ## Current Development State
 
@@ -141,12 +142,23 @@ R2 (ORPA-004), Tiptap (ORPA-004/006), email delivery provider (ORPA-007), transl
   Implementation commit **`0c52ca0`** (`feat: ORPA-003 authentication and authorization`); the
   documentation-closure commit follows it (`git log --oneline`). Local development only: nothing
   pushed, nothing deployed, no remote Cloudflare resources.
-- **Active milestone: ORPA-004 — Content Management Engine: IN PROGRESS.** The plan (Revision 2 +
-  four final clarifications) was approved and implementation authorized by the owner on
-  2026-11-27. The approved plan is preserved verbatim in **`docs/ORPA-004_PLAN.md`** — it is the
-  functional specification; milestone progress is tracked in `docs/TASKS.md` → ORPA-004 and in
-  "ORPA-004 progress" below. Baseline before any change: `npm run verify` exit 0 (201 / 152 / 22 /
-  27 tests) on `072630a`.
+- **ORPA-004 — Content Management Engine: IMPLEMENTED, automated verification passed —
+  awaiting owner acceptance.** Plan (Revision 2 + four final clarifications) approved and
+  implementation authorized by the owner on 2026-11-27; the approved plan is preserved in
+  **`docs/ORPA-004_PLAN.md`** (functional specification). Milestones 0–11 done with one local
+  commit each (see "ORPA-004 progress" below and `git log --oneline`). Final `npm run verify`:
+  Verification & Quality → ORPA-004 results. Owner manual acceptance: "ORPA-004 owner acceptance
+  checklist" (not performed by an agent). Nothing pushed, nothing deployed, no remote Cloudflare
+  resources. **Do not start ORPA-005** before owner acceptance.
+- **Implemented in ORPA-004:** additive migration `0003_content_engine.sql`; shared content model
+  and validation (`src/lib/content/`, `astro/zod`); secure content API `/api/admin/content/*`
+  (allowlisted routes with permissions, per-user write limit); documents and locales; autosave
+  with optimistic concurrency and idempotent retries; automatic / manual checkpoints with
+  retention; revision history and restore; publish / safe unpublish / archive / unarchive; route
+  changes only before first publication; version-bound translation approval with immutable
+  publication provenance and a provider hook; category definitions and versioned assignments;
+  on-demand public delivery of published content (C1 hybrid, `no-store`) with a minimal safe
+  renderer; unit, component, D1, build-output, and runtime tests.
 - **Not production-ready:** the release gates under Open Issues & Blockers → "Open production /
   release risks" are deliberately still open.
 - **ORPA-003 verification summary:** `npm run verify` passed (exit 0): unit + component 201/201,
@@ -175,8 +187,11 @@ R2 (ORPA-004), Tiptap (ORPA-004/006), email delivery provider (ORPA-007), transl
 - **Functional:** `npm run dev` and `npm run preview` on workerd with local D1 (admin sign-in
   needs a filled `.dev.vars` and an account from `npm run auth:accounts:local`); build; all
   quality commands; local DB scripts.
-- **Not implemented (by design):** content create/edit/publish APIs, admin dashboard, user
-  management UI, password reset by email, R2, remote Cloudflare resources, deployment.
+- **Not implemented (by design):** admin dashboard and editor UI (ORPA-006), media uploads /
+  R2 / media delivery (media milestone — reassess before ORPA-005), AI translation provider,
+  published-URL renaming with redirects (ORPA-007), public website design / listings / search
+  (ORPA-005), user management UI, password reset by email, remote Cloudflare resources,
+  deployment.
 
 ## Architecture & Codebase
 
@@ -191,13 +206,15 @@ ORPA/
 │   ├── HANDOFF.md               # this file — project state
 │   ├── TASKS.md                 # roadmap + checklists
 │   ├── DATABASE.md              # D1 schema, conventions, lifecycle, local DB commands
-│   └── FRONTEND_GUIDELINES.md   # frontend engineering standards (read before frontend work)
+│   ├── FRONTEND_GUIDELINES.md   # frontend engineering standards (read before frontend work)
+│   └── ORPA-004_PLAN.md         # approved ORPA-004 plan (content engine specification)
 ├── astro.config.ts              # site, i18n, URLs, Cloudflare adapter, redirects, integrations
 ├── wrangler.jsonc               # Worker config: compat date/flags, D1 binding DB, auth secrets
 ├── worker-configuration.d.ts    # generated by `npm run cf-typegen` (do not edit)
 ├── migrations/
 │   ├── 0001_initial_schema.sql  # schema v1 (append-only migrations)
-│   └── 0002_auth_foundation.sql # users + Better Auth tables (ORPA-003)
+│   ├── 0002_auth_foundation.sql # users + Better Auth tables (ORPA-003)
+│   └── 0003_content_engine.sql  # autosave, approvals, provenance, checkpoints (ORPA-004)
 ├── db/
 │   ├── seed/development.sql     # development-only fake dataset (no accounts)
 │   └── queries/                 # inspect.sql, verify.sql (used by npm db:* scripts)
@@ -221,17 +238,24 @@ ORPA/
 │   ├── admin/pages/             # /admin, /admin/login, /admin/2fa, /admin/2fa/setup (injected)
 │   ├── layouts/                 # BaseLayout.astro (public), AdminLayout.astro (admin)
 │   ├── lib/admin-auth.ts        # browser ↔ server auth contract (paths, error codes, guards)
+│   ├── lib/content/             # content model + validation (astro/zod), rich text, routes,
+│   │                            # canonical JSON, schema upgrades, content API contract
 │   ├── components/ui/           # SiteHeader, LanguageSwitcher, SiteFooter
+│   ├── components/content/      # safe renderers for published content (ContentPage, RichText…)
 │   ├── components/react/        # ReactIslandDemo.tsx (placeholder; remove in ORPA-005)
 │   │   └── admin/               # LoginForm, TwoFactorChallenge, TwoFactorEnrollment, QrCode,
 │   │                            # SignOutButton, auth-api.ts, use-auth-request.ts, shared.tsx
 │   ├── pages/
 │   │   ├── [locale]/index.astro, [locale]/about.astro   # prerendered
-│   │   └── api/health.ts, api/auth/[...all].ts, api/admin/access-check.ts   # on-demand
+│   │   ├── [locale]/[...slug].astro                      # on demand: published CMS pages
+│   │   └── api/health.ts, api/auth/[...all].ts, api/admin/access-check.ts,
+│   │       api/admin/content/[...path].ts               # on demand
 │   ├── server/                  # server-only (see src/server/README.md)
 │   │   ├── db/client.ts, query.ts, json.ts, schema.ts, documents.ts
 │   │   ├── auth/                # config, roles, schema, auth, session, access, guard, handler,
 │   │   │                        # limiter, access-check, provisioning
+│   │   ├── content/             # handler, http, result, audit, locales, documents, drafts,
+│   │   │                        # revisions, publishing, translations, categories, public
 │   │   └── health.ts
 │   └── styles/global.css
 └── tests/
@@ -239,10 +263,11 @@ ORPA/
     ├── unit/                    # i18n, db helpers, health, redirects, auth roles/config/access/handler
     ├── components/              # BaseLayout, AdminLayout (Container API), ReactIslandDemo,
     │                            # admin/* islands (happy-dom)
-    ├── db/                      # ORPA-002 suites + auth-schema, auth-flows, auth-security,
-    │                            # auth-provisioning (Better Auth against real temp D1)
+    ├── db/                      # ORPA-002 suites + auth-* (ORPA-003) + content-* (ORPA-004)
+    │                            # against real temporary D1 databases
     ├── build/output.test.ts     # dist/client HTML, _redirects, Worker config, no secrets in client
-    └── runtime/                 # global-setup (temp D1 + accounts + astro preview), preview + auth
+    └── runtime/                 # global-setup (temp D1 + accounts + astro preview), preview,
+                                 # auth, content (publish → visible end to end)
 ```
 
 Build output: `dist/client/` (static pages, `_astro/`, `_redirects`, `_headers`,
@@ -266,6 +291,14 @@ Build output: `dist/client/` (static pages, `_astro/`, `_redirects`, `_headers`,
 - **Admin pages / admin API:** request → Worker → `src/middleware.ts` → `guardRequest` resolves the
   session from D1 (`locals.auth`) and allows, redirects (302), or denies (401/403) → page or route,
   which checks permissions with `authorize()`.
+- **Content API (ORPA-004):** `/api/admin/content/*` → guard (2FA session, same-origin writes) →
+  `[...path].ts` → `handleContentRequest` → allowlisted route + `authorize(permission)` → write
+  limit → exact-key JSON body → `src/server/content/*` → one CAS-guarded `db.batch()` (+ audit) →
+  JSON (`no-store`).
+- **Published CMS pages (ORPA-004, C1):** `GET /he/...` → asset layer (prerendered pages win) →
+  Worker → middleware (public pattern `/[locale]/[...slug]`) → `[...slug].astro` validates the path
+  → `getPublishedByRoute` (published revision of a non-archived document) → `BaseLayout` +
+  `ContentPage` → HTML with `Cache-Control: no-store` (404 / 503 otherwise).
 
 ### Decisions and rationale
 
@@ -336,20 +369,51 @@ Build output: `dist/client/` (static pages, `_astro/`, `_redirects`, `_headers`,
 23. **Local-only account provisioning** (`npm run auth:accounts:local`); no HTTP endpoint creates
     accounts. `src/server/auth/provisioning.ts` stays Node-loadable (type stripping): runtime
     imports only `better-auth/crypto` and `./roles.ts` (ESLint-enforced).
+24. **C1 hybrid public delivery (owner-approved 2026-11-27):** static assets and prerendered pages
+    stay static; CMS-backed pages render on demand from the published revision in D1 via
+    `src/pages/[locale]/[...slug].astro`, `Cache-Control: no-store`, no edge HTML cache or purge
+    (a separate future decision). Prerendered paths are reserved for CMS routes; ORPA-005 cutover
+    plan in `docs/ORPA-004_PLAN.md` §3.
+25. **One content API route with an allowlist** (`/api/admin/content/[...path]` →
+    `contentRoutes`): every entry names its permission; the matrix is tested; deny by default.
+26. **Content writes = one batch, one precondition** (owner clarification 3): the primary
+    statement's `meta.changes` decides; dependent statements share the precondition or reference a
+    fresh id; a failed CAS is a conflict or a truthful no-op, never success, never an audit event.
+27. **Autosave idempotency with the last request id + canonical-content comparison** (no
+    idempotency table): sufficient with one in-flight write per locale (client contract).
+28. **Version-bound translation approval + immutable publication provenance** (owner corrections
+    1–2): `translation_approved_*` on the draft; `content_revisions.translation_source_revision_id`
+    on published revisions; public freshness from `published_translation_freshness`; the 0001 view
+    is kept (draft level, alias `draft_translation_freshness`). `ai_draft` = "review required".
+29. **Archive clears publication pointers; unarchive never republishes** (owner-approved);
+    bringing content back = restore the previously live revision + explicit publish.
+30. **Route changes only before first publication** (`route_locked` permanently afterwards, until
+    redirect support exists); route updates use `expectedRoutePath` (owner clarification 2).
+31. **Category assignments are versioned content** (`categoryIds` per article locale); definitions
+    are global metadata (`content.publish`); `document_categories` deprecated (not dropped).
+32. **Media publish gate (temporary):** no media reference can be published until media delivery
+    exists; the renderer never outputs unresolved media (owner clarification 4 / correction 9).
+33. **Content validation with `astro/zod`** (no new package); content stored as canonical JSON;
+    schema-version upgrade chain kept forever.
 
-### URL behaviour by environment (verified 2026-11-26 unless noted)
+### URL behaviour by environment (verified 2026-11-26 unless noted; CMS rows 2026-11-27)
 
-| Request               | `astro dev`          | `astro preview` (workerd, same asset layer as production) | Production (Cloudflare)          |
-| --------------------- | -------------------- | --------------------------------------------------------- | -------------------------------- |
-| `/`                   | **301** → `/he` ¹    | **302** → `/he` (`_redirects`)                            | 302 expected (same `_redirects`) |
-| `/he/`, `/en/about/`  | **404** ²            | **301** → slashless (query string kept)                   | 301 expected                     |
-| `/he/a/b/c/d/` (deep) | 404                  | 301 via Astro core in the Worker (no such page)           | expected same                    |
-| `/he.html`            | 404                  | 307 → `/he` (Cloudflare `html_handling`)                  | expected same                    |
-| `/api/health/` GET    | 404                  | 301 → `/api/health` (**Astro core**, not our rules)       | expected same                    |
-| `/api/health/` POST   | —                    | **308** → `/api/health` (Astro core; keeps method/body)   | expected same                    |
-| `/api/health` POST    | —                    | 404 (no POST handler; read-only endpoint)                 | expected same                    |
-| `/admin` (anonymous)  | 302 → `/admin/login` | 302 → `/admin/login` (middleware)                         | expected same                    |
-| `/admin/`             | —                    | 301 → `/admin` (Astro core)                               | expected same                    |
+| Request                                   | `astro dev`                                 | `astro preview` (workerd, same asset layer as production) | Production (Cloudflare)          |
+| ----------------------------------------- | ------------------------------------------- | --------------------------------------------------------- | -------------------------------- |
+| `/`                                       | **301** → `/he` ¹                           | **302** → `/he` (`_redirects`)                            | 302 expected (same `_redirects`) |
+| `/he/`, `/en/about/`                      | **404** ²                                   | **301** → slashless (query string kept)                   | 301 expected                     |
+| `/he/a/b/c/d/` (deep)                     | 404                                         | 301 via Astro core in the Worker (no such page)           | expected same                    |
+| `/he.html`                                | 404                                         | 307 → `/he` (Cloudflare `html_handling`)                  | expected same                    |
+| `/api/health/` GET                        | 404                                         | 301 → `/api/health` (**Astro core**, not our rules)       | expected same                    |
+| `/api/health/` POST                       | —                                           | **308** → `/api/health` (Astro core; keeps method/body)   | expected same                    |
+| `/api/health` POST                        | —                                           | 404 (no POST handler; read-only endpoint)                 | expected same                    |
+| `/admin` (anonymous)                      | 302 → `/admin/login`                        | 302 → `/admin/login` (middleware)                         | expected same                    |
+| `/admin/`                                 | —                                           | 301 → `/admin` (Astro core)                               | expected same                    |
+| Published CMS page (`/he/articles/x`)     | 200, `no-store` (verified 2026-11-27, seed) | 200, `no-store` (`tests/runtime/content.test.ts`)         | expected same (Worker + D1)      |
+| Unpublished / archived / unknown CMS path | 404, `no-store`, noindex                    | 404, `no-store`, noindex                                  | expected same                    |
+| `/fr/x`, `/api/unknown`, `/admin/unknown` | 404                                         | 404 (Astro i18n post-processor; page rejects before DB)   | expected same                    |
+| `/he/articles/x/` (CMS, slash)            | 404 ²                                       | 301 → slashless (`_redirects`)                            | 301 expected                     |
+| `/api/admin/content/*` (anonymous)        | 401 `session_expired`                       | 401 `session_expired` (guard)                             | expected same                    |
 
 ¹ Astro dev answers config redirects with 301 unless the destination is itself a route key; `/he`
 is produced by the dynamic `[locale]` route, so dev ignores `status: 302`
@@ -596,6 +660,77 @@ Verified in the installed `node_modules` and in the published `better-auth@1.7.2
 - **Rate-limit keys** are HMAC-SHA-256 (keyed with a secret-derived key), never plain or
   unkeyed hashes of emails or IPs.
 
+### Progress log
+
+- 2026-11-26 — Baseline verify passed; `docs/FRONTEND_GUIDELINES.md` created and required by
+  `AGENTS.md`; stack validation recorded.
+- 2026-11-26 — Installed with `npm install --before=2026-11-19`: `better-auth@1.7.26` (exact),
+  `uqr@0.1.3`, dev `happy-dom@21.0.4`; `npm audit`: 0 vulnerabilities.
+- 2026-11-26 — **Spikes passed** (draft migration on temporary databases only):
+  - **B (D1, Better Auth in Node):** `getMigrations` with the snake_case mapping → nothing to
+    create or add (it only warns "expected date but got TEXT": STRICT tables cannot declare a
+    `date` type; Better Auth writes ISO text). Identical 401 for unknown email / wrong password;
+    sign-up 400; the session hook sets `assurance` (`password` + 15 min before enrollment,
+    `two_factor` + 8 h after a verified second factor); re-`enable` before verification issues a
+    new secret; `enable` after enrollment → `TOTP_ALREADY_ENABLED`; `update-user` with `role` →
+    `FIELD_NOT_ALLOWED`; sign-out deletes the session row; cross-origin request with cookies →
+    `INVALID_ORIGIN` (also under NODE_ENV=test); secret and backup codes stored encrypted; the
+    custom logger drops the email that Better Auth passes with "User not found". Better Auth's
+    `verify-totp` enrollment response echoes the _old_ session token — irrelevant because our
+    wrapper never returns tokens.
+  - **A (workerd via `astro preview`):** build OK without extra compatibility flags (Node
+    compatibility is on by default for our compatibility date); the session hook (AsyncLocalStorage)
+    works; full flow sign-in → enroll → verify → `/admin` → sign-out works. Worker bundle 2.58 MiB
+    raw / **0.59 MiB gzip**. The bundle uses **`node:crypto` `scrypt`** (native, from
+    `@better-auth/utils/password`'s `workerd` export), not `@noble/hashes`.
+  - **CPU (owner adjustment 1):** scrypt N=16384, r=16, p=1, dkLen=64 (≈ 32 MiB memory) measured
+    **≈ 62 ms CPU per hash** locally (Node 24.22.3, Intel i7-1165G7; workerd uses the same
+    native implementation). Every sign-in attempt costs one hash (unknown emails hash a dummy
+    password). This is far above the **Workers Free 10 ms CPU limit** and well within the
+    **Workers Paid default (30 s)**. Not changed (parameters never weakened). **Required before
+    production:** a staging benchmark of sign-in CPU time (ORPA-008) and an owner decision on the
+    Workers plan — see Open Issues.
+  - **C (config):** `wrangler types --check` passes both with and without a root `.dev.vars`
+    (types come from `secrets.required`); the build copies both declared variables into
+    `dist/server/.dev.vars` only (`dist/client/.assetsignore` lists `.dev.vars`); preview reads
+    `dist/server/.dev.vars`; `ORPA_D1_PERSIST_DIR` reaches the adapter's `persistState`.
+  - **D (routing):** injected `/admin*` pages render on demand (no i18n 404); `/he`, `/en`,
+    `/api/health` unchanged; unknown paths still 404; `/admin/` → 301 `/admin` (Astro core);
+    the middleware skips prerendered pages.
+- 2026-11-26 — Added `compatibility_flags: ["nodejs_compat_do_not_populate_process_env"]`: with
+  Node compatibility on, workerd copied secrets into `process.env` and `wrangler types` declared
+  them on Node's `ProcessEnv` (which broke typing of the Node test harness). Secrets now reach code
+  only through `env`; the full preview flow was re-run successfully with the flag.
+- 2026-11-26 — Server layer, admin UI, CLI, and all test suites implemented; D1 test findings:
+  Better Auth 1.7.26 has **no TOTP replay protection** (documented under limitations); the
+  5-failure account lockout works; a 30-request concurrent burst lets exactly 20 sign-in attempts
+  through the per-IP limit. Manual smoke tests: `astro dev` (temp D1) full flow OK; `astro
+preview` covered by `test:runtime`. Local `.wrangler` database reset with both migrations;
+  `db:verify` clean.
+- 2026-11-27 — **ORPA-003 formally closed.** The owner completed the browser acceptance tests
+  successfully (Authentication → Owner manual acceptance). Documentation-only closure; no code
+  changed after `0c52ca0`.
+
+## ORPA-004 progress (Content Management Engine)
+
+Specification: `docs/ORPA-004_PLAN.md` (approved 2026-11-27). This section records what is
+actually implemented and verified, milestone by milestone.
+
+| Milestone                                    | State            | Commit                                               | Verification                                                                              |
+| -------------------------------------------- | ---------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 0. Baseline, docs, plan preserved            | done             | `eb6ba58`                                            | baseline `npm run verify` exit 0 (201 / 152 / 22 / 27)                                    |
+| 1. Routing + D1 batch spike                  | done (throwaway) | `bea25fa`                                            | findings below; spike files deleted                                                       |
+| 2. Content model library                     | done             | `8d65ca1`                                            | `npm run verify` exit 0 (237 / 152 / 22 / 27); +36 unit tests                             |
+| 3. Migration 0003 + seed                     | done             | `68847da`                                            | `npm run verify` exit 0 (237 / 166 / 22 / 27); `db:reset:local` + `db:verify:local` clean |
+| 4. Content API skeleton + documents          | done             | `b55c8a9`                                            | `npm run verify` exit 0 (237 / 193 / 22 / 27)                                             |
+| 5. Drafts, concurrency, checkpoints          | done             | `fd97cbc`                                            | `npm run verify` exit 0 (237 / 211 / 22 / 27)                                             |
+| 6. Revision history and restore              | done             | `37fb957`                                            | `npm run verify` exit 0 (237 / 221 / 22 / 27)                                             |
+| 7. Publishing, unpublishing, archive, routes | done             | `8af5d8a`                                            | `npm run verify` exit 0 (237 / 242 / 22 / 27)                                             |
+| 8. Translation approval and provenance       | done             | `780770f`                                            | `npm run verify` exit 0 (237 / 257 / 22 / 27)                                             |
+| 9. Categories and versioned assignments      | done             | `bc3e81f`                                            | `npm run verify` exit 0 (237 / 264 / 22 / 27)                                             |
+| 10. Public delivery (C1)                     | done             | `f464fa5`                                            | `npm run verify` exit 0 (248 / 264 / 24 / 39)                                             |
+| 11. Close-out (docs, final verify)           | done             | this commit (`docs: close ORPA-004 implementation…`) | final `npm run verify` — Verification & Quality → ORPA-004 results                        |
+
 ### Step 1 spike findings (2026-11-27; throwaway code, deleted)
 
 - **Public catch-all (`astro build` + `astro preview`, workerd):** a temporary
@@ -788,75 +923,34 @@ RESTRICT` (default NULL) works on the STRICT tables; the CHECK and the foreign k
   404 / unarchive → still 404 / explicit publish → 200, Hebrew slug, trailing-slash 301,
   non-locale 404s, static pages and `/_astro/*` keep their cache headers.
 
-### Progress log
+### ORPA-004 owner acceptance checklist (to be performed by the owner — NOT performed by an agent)
 
-- 2026-11-26 — Baseline verify passed; `docs/FRONTEND_GUIDELINES.md` created and required by
-  `AGENTS.md`; stack validation recorded.
-- 2026-11-26 — Installed with `npm install --before=2026-11-19`: `better-auth@1.7.26` (exact),
-  `uqr@0.1.3`, dev `happy-dom@21.0.4`; `npm audit`: 0 vulnerabilities.
-- 2026-11-26 — **Spikes passed** (draft migration on temporary databases only):
-  - **B (D1, Better Auth in Node):** `getMigrations` with the snake_case mapping → nothing to
-    create or add (it only warns "expected date but got TEXT": STRICT tables cannot declare a
-    `date` type; Better Auth writes ISO text). Identical 401 for unknown email / wrong password;
-    sign-up 400; the session hook sets `assurance` (`password` + 15 min before enrollment,
-    `two_factor` + 8 h after a verified second factor); re-`enable` before verification issues a
-    new secret; `enable` after enrollment → `TOTP_ALREADY_ENABLED`; `update-user` with `role` →
-    `FIELD_NOT_ALLOWED`; sign-out deletes the session row; cross-origin request with cookies →
-    `INVALID_ORIGIN` (also under NODE_ENV=test); secret and backup codes stored encrypted; the
-    custom logger drops the email that Better Auth passes with "User not found". Better Auth's
-    `verify-totp` enrollment response echoes the _old_ session token — irrelevant because our
-    wrapper never returns tokens.
-  - **A (workerd via `astro preview`):** build OK without extra compatibility flags (Node
-    compatibility is on by default for our compatibility date); the session hook (AsyncLocalStorage)
-    works; full flow sign-in → enroll → verify → `/admin` → sign-out works. Worker bundle 2.58 MiB
-    raw / **0.59 MiB gzip**. The bundle uses **`node:crypto` `scrypt`** (native, from
-    `@better-auth/utils/password`'s `workerd` export), not `@noble/hashes`.
-  - **CPU (owner adjustment 1):** scrypt N=16384, r=16, p=1, dkLen=64 (≈ 32 MiB memory) measured
-    **≈ 62 ms CPU per hash** locally (Node 24.22.3, Intel i7-1165G7; workerd uses the same
-    native implementation). Every sign-in attempt costs one hash (unknown emails hash a dummy
-    password). This is far above the **Workers Free 10 ms CPU limit** and well within the
-    **Workers Paid default (30 s)**. Not changed (parameters never weakened). **Required before
-    production:** a staging benchmark of sign-in CPU time (ORPA-008) and an owner decision on the
-    Workers plan — see Open Issues.
-  - **C (config):** `wrangler types --check` passes both with and without a root `.dev.vars`
-    (types come from `secrets.required`); the build copies both declared variables into
-    `dist/server/.dev.vars` only (`dist/client/.assetsignore` lists `.dev.vars`); preview reads
-    `dist/server/.dev.vars`; `ORPA_D1_PERSIST_DIR` reaches the adapter's `persistState`.
-  - **D (routing):** injected `/admin*` pages render on demand (no i18n 404); `/he`, `/en`,
-    `/api/health` unchanged; unknown paths still 404; `/admin/` → 301 `/admin` (Astro core);
-    the middleware skips prerendered pages.
-- 2026-11-26 — Added `compatibility_flags: ["nodejs_compat_do_not_populate_process_env"]`: with
-  Node compatibility on, workerd copied secrets into `process.env` and `wrangler types` declared
-  them on Node's `ProcessEnv` (which broke typing of the Node test harness). Secrets now reach code
-  only through `env`; the full preview flow was re-run successfully with the flag.
-- 2026-11-26 — Server layer, admin UI, CLI, and all test suites implemented; D1 test findings:
-  Better Auth 1.7.26 has **no TOTP replay protection** (documented under limitations); the
-  5-failure account lockout works; a 30-request concurrent burst lets exactly 20 sign-in attempts
-  through the per-IP limit. Manual smoke tests: `astro dev` (temp D1) full flow OK; `astro
-preview` covered by `test:runtime`. Local `.wrangler` database reset with both migrations;
-  `db:verify` clean.
-- 2026-11-27 — **ORPA-003 formally closed.** The owner completed the browser acceptance tests
-  successfully (Authentication → Owner manual acceptance). Documentation-only closure; no code
-  changed after `0c52ca0`.
+No admin UI exists for content yet (ORPA-006), so manual acceptance uses the API from the browser
+(DevTools console on `http://localhost:4321/admin` after signing in, so the session cookie and the
+same-origin `Origin` header are sent) plus normal page visits. Setup: `.dev.vars` filled; recreate
+local accounts (`npm run auth:accounts:local -- create …`, the Step 3 reset deleted them); `npm run
+dev`; sign in with TOTP.
 
-## ORPA-004 progress (Content Management Engine)
-
-Specification: `docs/ORPA-004_PLAN.md` (approved 2026-11-27). This section records what is
-actually implemented and verified, milestone by milestone.
-
-| Milestone                                    | State            | Commit        | Verification                                                                              |
-| -------------------------------------------- | ---------------- | ------------- | ----------------------------------------------------------------------------------------- |
-| 0. Baseline, docs, plan preserved            | done             | see `git log` | baseline `npm run verify` exit 0 (201 / 152 / 22 / 27)                                    |
-| 1. Routing + D1 batch spike                  | done (throwaway) | see `git log` | findings below; spike files deleted                                                       |
-| 2. Content model library                     | done             | see `git log` | `npm run verify` exit 0 (237 / 152 / 22 / 27); +36 unit tests                             |
-| 3. Migration 0003 + seed                     | done             | see `git log` | `npm run verify` exit 0 (237 / 166 / 22 / 27); `db:reset:local` + `db:verify:local` clean |
-| 4. Content API skeleton + documents          | done             | see `git log` | `npm run verify` exit 0 (237 / 193 / 22 / 27)                                             |
-| 5. Drafts, concurrency, checkpoints          | done             | see `git log` | `npm run verify` exit 0 (237 / 211 / 22 / 27)                                             |
-| 6. Revision history and restore              | done             | see `git log` | `npm run verify` exit 0 (237 / 221 / 22 / 27)                                             |
-| 7. Publishing, unpublishing, archive, routes | done             | see `git log` | `npm run verify` exit 0 (237 / 242 / 22 / 27)                                             |
-| 8. Translation approval and provenance       | done             | see `git log` | `npm run verify` exit 0 (237 / 257 / 22 / 27)                                             |
-| 9. Categories and versioned assignments      | done             | see `git log` | `npm run verify` exit 0 (237 / 264 / 22 / 27)                                             |
-| 10. Public delivery (C1)                     | done             | see `git log` | `npm run verify` exit 0 (248 / 264 / 24 / 39)                                             |
+1. Create an article: `fetch('/api/admin/content/documents', {method: 'POST', headers:
+{'content-type': 'application/json'}, body: JSON.stringify({id: crypto.randomUUID(), type:
+'article', locale: 'he', slug: 'test-article'})}).then(r => r.json())`.
+2. Save a draft with `PUT /api/admin/content/locales/<localeId>/draft`
+   (`{baseVersion: 0, saveId: crypto.randomUUID(), content: {...}}`); open
+   `/he/articles/test-article` → **404** (drafts are private).
+3. Publish (`POST …/locales/<id>/publish {expectedDraftVersion: 1}`) → reload the page → content is
+   visible **immediately**, no build. Check `Cache-Control: no-store` in DevTools → Network.
+4. Save a newer draft → the page still shows the published text; publish again → new text appears.
+5. Send the same save twice with the same `saveId` → second answer `replayed: true`; save from a
+   stale `baseVersion` → `409 draft_conflict`.
+6. Add an English translation (`POST …/documents/<id>/locales` with `translation: {sourceLocale:
+'he', mode: 'copy'}`), try to publish → `409 translation_review_required`; approve
+   (`…/translation/approve`) → publish → the Hebrew page's language switcher links to the English
+   page; the English page is LTR.
+7. Archive the document → both pages 404; unarchive → still 404; publish again → visible.
+8. Try to change the route of a published locale → `409 route_locked`.
+9. Visual check of the minimal renderer (Hebrew RTL / English LTR, desktop and mobile widths,
+   keyboard navigation) — design is ORPA-005, only correctness is expected here.
+10. Optional: `npm run db:inspect:local` / `npm run db:verify:local` after the session.
 
 ### Progress log
 
@@ -897,6 +991,36 @@ actually implemented and verified, milestone by milestone.
 - `C:\Users\nadav\Desktop\Orpa - website\profileImage.avif` — profile photo (future, ORPA-005)
 
 ## Verification & Quality
+
+### ORPA-004 results (2026-11-27, Windows 11, Node 24.22.3)
+
+| Command / check                                 | Result                                                                                                                                                                                                          |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Baseline `npm run verify` on `072630a` (before) | Pass — exit 0 (201 / 152 / 22 / 27)                                                                                                                                                                             |
+| `npm run format:check`                          | Pass — "All matched files use Prettier code style!"                                                                                                                                                             |
+| `npm run lint`                                  | Pass — 0 problems                                                                                                                                                                                               |
+| `npm run cf-typegen:check`                      | Pass — "Types at worker-configuration.d.ts are up to date" (`wrangler.jsonc` unchanged)                                                                                                                         |
+| `npm run check`                                 | Pass — 0 errors / 0 warnings / 0 hints                                                                                                                                                                          |
+| `npm test` (unit + component)                   | Pass — 21 files, **248/248** (201 before + 47 new)                                                                                                                                                              |
+| `npm run test:db`                               | Pass — 18 files, **264/264** (152 before + 112 new; ~197 s)                                                                                                                                                     |
+| `npm run build`                                 | Pass — 4 pages prerendered (the reserved routes) + Worker                                                                                                                                                       |
+| `npm run test:build`                            | Pass — **24/24** (22 before + 2 new)                                                                                                                                                                            |
+| `npm run test:runtime` (astro preview, workerd) | Pass — 3 files, **39/39** (27 before + 12 content E2E); temp D1; no leftover processes                                                                                                                          |
+| `npm run verify` (all of the above, final run)  | **Pass — exit 0**                                                                                                                                                                                               |
+| `npm audit`                                     | 0 vulnerabilities (no dependency added in ORPA-004)                                                                                                                                                             |
+| Local DB (`db:migrations:list` / `db:verify`)   | No pending migrations; `quick_check` ok, all 13 checks empty                                                                                                                                                    |
+| Manual `astro dev` smoke test (seeded local D1) | Published article 200 + `no-store`, draft text absent, category shown, hreflang he only; unpublished translation, archived practice area, unknown path 404; `/he/about` still static; content API anonymous 401 |
+| Secret scan (files changed since `072630a`)     | Clean; `.dev.vars`, `.wrangler/`, `dist/` ignored                                                                                                                                                               |
+| Browser acceptance (owner)                      | **Pending** — "ORPA-004 owner acceptance checklist"; not performed by an agent                                                                                                                                  |
+
+- **Failed along the way (all fixed):** a reused latest `saveId` with a matching base applied as a
+  new save (fixed: classified before any write; test added); a test helper defaulted a missing
+  session to "signed in" (fixed); two test fixtures were wrong (restore safety checkpoint skipped
+  because a fake published revision claimed the same draft version; retention references set up
+  in an order that let the marker itself be pruned); the route-classification test of ORPA-003
+  flagged the new on-demand routes (extended); `astro check` flagged a loosely typed test helper.
+  Incidents: a temporary API route file had to be moved out while Step 3's verify was running;
+  `db:reset:local` deleted the local accounts (Step 3 notes).
 
 ### ORPA-003 results (2026-11-26, Windows 11, Node 24.22.3)
 
@@ -970,6 +1094,10 @@ ORPA-002 results, 2026-11-26, Windows 11, Node 24.22.3 (ORPA-001 results: `docs/
 
 ## Recent Changes
 
+- **ORPA-004** (implemented, automated verification passed, owner acceptance pending): see
+  "Implemented in ORPA-004" and "ORPA-004 progress". `verify` itself is unchanged — new tests live
+  in the existing suites; the runtime harness gained an editor account (`accounts.content`) and the
+  build-output config the `@` alias. Commits `eb6ba58` … `f464fa5` plus the close-out commit.
 - **ORPA-003** (completed, owner-accepted): see "Implemented in ORPA-003" above and
   "Authentication (ORPA-003)". `verify` itself is unchanged — the new tests live in the existing
   suites (`npm test`, `test:db`, `test:build`, `test:runtime`), whose harnesses were extended.
@@ -998,6 +1126,17 @@ ORPA-002 results, 2026-11-26, Windows 11, Node 24.22.3 (ORPA-001 results: `docs/
   6. **Production secrets, account provisioning, monitoring, and deployment** remain pending
      (ORPA-008, with owner approval).
   7. **Full accessibility review, including screen-reader testing,** remains a pre-release task.
+- **ORPA-004 release considerations (open):**
+  1. **Public CMS pages depend on the Worker + D1 at request time** (C1, `no-store`): a D1 outage
+     makes CMS pages answer 503 (static pages unaffected); D1 location hint near Israel and the
+     render CPU cost must be measured in staging together with the sign-in benchmark (ORPA-008).
+     Edge caching with purge-on-publish is a separate future decision.
+  2. **Published URLs are locked** (`route_locked`) until a redirect mechanism exists (ORPA-007).
+  3. **`document_categories` is deprecated** but still exists (dropping it needs owner approval).
+  4. **Republishing identical content creates a new source revision id**, so translations show
+     "outdated" until re-approved and republished (id-based freshness, by design).
+  5. **Local accounts were deleted** by the Step 3 `db:reset:local`; recreate them for manual
+     testing (see the ORPA-004 owner acceptance checklist).
 - **Media dependency (owner, 2026-11-27):** ORPA-004 blocks publishing any media reference (no
   R2 and no delivery route exist; a `media_assets` row alone does not prove an image can be
   served). Production-quality public pages with images require an operational media delivery
@@ -1042,19 +1181,13 @@ ORPA-002 results, 2026-11-26, Windows 11, Node 24.22.3 (ORPA-001 results: `docs/
 
 - **ORPA-003:** closed — nothing remains to do for it (release gates are listed under Open
   Issues & Blockers).
-- **ORPA-004 is in progress** — follow `docs/ORPA-004_PLAN.md` milestone by milestone (§12) and
-  the status in `docs/TASKS.md` → ORPA-004. Stop after ORPA-004 and wait for owner acceptance; do
-  not start ORPA-005.
-- **Before proposing an ORPA-004 plan, the next agent must inspect:**
-  1. the **existing schema** — `docs/DATABASE.md` and `migrations/0001_initial_schema.sql`
-     (documents, locales, revisions, translations, media, categories, settings, audit trail) and
-     `0002_auth_foundation.sql`;
-  2. the **permission layer** — `src/server/auth/roles.ts` (permissions marked provisional for
-     ORPA-004/006), `access.ts`, `guard.ts`, `access-check.ts`, and `src/middleware.ts`;
-  3. the **frontend guidelines** — `docs/FRONTEND_GUIDELINES.md`.
-     Then compare them with the ORPA-004 checklist in `docs/TASKS.md` and report gaps or conflicts
-     to the owner. ORPA-004 endpoints must use the guard and `authorize()` and write `audit_events`
-     with `actor_id = users.id`.
+- **ORPA-004:** implementation complete and automatically verified; **awaiting owner
+  acceptance** (checklist under "ORPA-004 owner acceptance checklist"). Fix anything the owner
+  reports before closing it; record the acceptance in this file and `docs/TASKS.md`.
+- **Before ORPA-005 starts (owner decision required):** reassess whether R2 uploads + media
+  delivery must be implemented before or within ORPA-005 (public pages with images need it), and
+  plan the home/about cutover (`docs/ORPA-004_PLAN.md` §3). Do not start ORPA-005 without
+  explicit owner instruction.
 - **Before production (ORPA-008):** Workers plan decision + sign-in CPU benchmark on staging;
   production secrets; first-admin provisioning procedure (all with owner approval).
 
@@ -1064,7 +1197,7 @@ ORPA-002 results, 2026-11-26, Windows 11, Node 24.22.3 (ORPA-001 results: `docs/
    `git log --oneline`.
 2. Run `npm ci` then `npm run verify`; it must exit 0 before you change anything. If it does not,
    record the failure here first. (`verify` starts and stops `astro preview` itself.)
-3. Do not start ORPA-004 (or any task) without explicit owner instruction. Read
+3. Do not start ORPA-005 (or any task) without explicit owner instruction. Read
    `docs/FRONTEND_GUIDELINES.md` before any frontend work.
 4. **Do not change:** the locale list location (`src/i18n/config.ts`), the URL shape
    (`trailingSlash: 'never'` + `build.format: 'file'`), the redirect policy (302 root, 301
@@ -1078,3 +1211,9 @@ ORPA-002 results, 2026-11-26, Windows 11, Node 24.22.3 (ORPA-001 results: `docs/
 7. **Authentication:** never expose Better Auth's handler directly or add an endpoint to the
    allowlist without tests; never accept roles/permissions from the browser; never log request
    bodies, tokens, codes, or secrets; never weaken password hashing; keep 2FA mandatory.
+8. **Content engine (ORPA-004):** follow AGENTS.md → "Content engine rules" — one batch with one
+   shared precondition per write (never succeed or audit on zero changes), published revisions
+   immutable, public reads only through `src/server/content/public.ts`, version-bound translation
+   approval, routes locked after first publication, never `set:html` for content, content schema
+   changes through `src/lib/content/upgrade.ts`, new endpoints only via `contentRoutes` + the
+   matrix test.
