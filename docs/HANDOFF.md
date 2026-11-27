@@ -596,6 +596,33 @@ Verified in the installed `node_modules` and in the published `better-auth@1.7.2
 - **Rate-limit keys** are HMAC-SHA-256 (keyed with a secret-derived key), never plain or
   unkeyed hashes of emails or IPs.
 
+### Step 1 spike findings (2026-11-27; throwaway code, deleted)
+
+- **Public catch-all (`astro build` + `astro preview`, workerd):** a temporary
+  `src/pages/[locale]/[...slug].astro` (`prerender = false`) with `'/[locale]/[...slug]'` in
+  `publicRoutes` coexisted with the prerendered pages: `/he` and `/he/about` were still served as
+  static assets (existing header `public, max-age=0, must-revalidate`); `/he/test-page`,
+  `/he/articles/sample`, `/en/a/b/c`, `/he/a/b/c/d` reached the Worker page with D1 access and the
+  page's `Cache-Control: no-store`. A Hebrew path (`/he/%D7%9E%D7%90%D7%9E%D7%A8`) arrives in
+  `Astro.params.slug` **decoded** (`מאמר`) while `Astro.url.pathname` stays percent-encoded.
+  `/he/test-page/` → 301 `/he/test-page` (existing `_redirects`). `/fr/x`, `/api/unknown`,
+  `/api/admin/unknown`, `/admin/unknown` → 404 with an empty body from Astro's i18n
+  post-processor (which replaces the page response, so our headers are not kept there) — **the
+  page still runs first**, so it must reject non-locale prefixes before any DB access. `/HE/x`
+  reached the page (status from our own check). Consequence: validate locale + path before
+  querying; assert `no-store` only on locale-prefixed responses.
+- **D1 batch semantics (Miniflare via `getPlatformProxy`):** `db.batch()` returns one result per
+  statement with its own `meta.changes`; a statement that matches zero rows does **not** fail the
+  batch (observed `[0, 1, …]`), so every CAS must check `meta.changes` itself. An error in a later
+  statement (CHECK failure) rolled back an earlier successful UPDATE in the same batch (atomic).
+  `changes()` inside a batch reflects the previous statement, but the implementation does not rely
+  on it. Error texts: `D1_ERROR: UNIQUE constraint failed: document_locales.document_id,
+document_locales.locale: SQLITE_CONSTRAINT…`, `… document_locales.route_path …`; foreign-key
+  failures are generic (`FOREIGN KEY constraint failed`, no table name).
+- **Migration forms:** `ALTER TABLE … ADD COLUMN` with a `CHECK` and with `REFERENCES … ON DELETE
+RESTRICT` (default NULL) works on the STRICT tables; the CHECK and the foreign key are enforced
+  on later writes; `PRAGMA foreign_key_list` lists the added single-column keys.
+
 ### Progress log
 
 - 2026-11-26 — Baseline verify passed; `docs/FRONTEND_GUIDELINES.md` created and required by
@@ -652,9 +679,10 @@ preview` covered by `test:runtime`. Local `.wrangler` database reset with both m
 Specification: `docs/ORPA-004_PLAN.md` (approved 2026-11-27). This section records what is
 actually implemented and verified, milestone by milestone.
 
-| Milestone                         | State | Commit        | Verification                                           |
-| --------------------------------- | ----- | ------------- | ------------------------------------------------------ |
-| 0. Baseline, docs, plan preserved | done  | see `git log` | baseline `npm run verify` exit 0 (201 / 152 / 22 / 27) |
+| Milestone                         | State            | Commit        | Verification                                           |
+| --------------------------------- | ---------------- | ------------- | ------------------------------------------------------ |
+| 0. Baseline, docs, plan preserved | done             | see `git log` | baseline `npm run verify` exit 0 (201 / 152 / 22 / 27) |
+| 1. Routing + D1 batch spike       | done (throwaway) | see `git log` | findings below; spike files deleted                    |
 
 ### Progress log
 
