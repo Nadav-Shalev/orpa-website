@@ -675,6 +675,22 @@ RESTRICT` (default NULL) works on the STRICT tables; the CHECK and the foreign k
   including a real Better Auth two-factor session resolved from D1); helper
   `tests/db/content-helpers.ts`.
 
+### Step 5 — draft saving, concurrency, and checkpoints
+
+- `src/server/content/drafts.ts` (`saveDraft`), retention in `src/server/content/revisions.ts`
+  (`pruneCheckpoints`, `revisionReferences`, `CHECKPOINT_RETENTION = 30`), route
+  `PUT locales/:localeId/draft` (`content.edit`). Behaviour: `docs/DATABASE.md` → "Autosave and
+  idempotency" and "Checkpoints and retention".
+- Found while testing: reusing the **latest** `saveId` with a base equal to the current version
+  applied as a new save; fixed — a request whose `saveId` equals the stored `draft_save_id` is
+  classified (replay or `idempotency_key_reused`) before any write.
+- Tests: `tests/db/content-drafts.test.ts` (18): CAS, invalid content without echo, lost-response
+  replay, retry after a newer save (409, newer content intact), key reuse (content or base),
+  key-order independence, 5 concurrent saves → exactly one winner, concurrent duplicates → both
+  200 for the same version, archived refusal + truthful replay, published revision untouched,
+  15-minute auto checkpoints, session-end capture, FK-coverage introspection, retention (30 +
+  referenced, audited counts), pruning failure never fails a save, approval invalidated by a save.
+
 ### Progress log
 
 - 2026-11-26 — Baseline verify passed; `docs/FRONTEND_GUIDELINES.md` created and required by
@@ -737,7 +753,8 @@ actually implemented and verified, milestone by milestone.
 | 1. Routing + D1 batch spike         | done (throwaway) | see `git log` | findings below; spike files deleted                                                       |
 | 2. Content model library            | done             | see `git log` | `npm run verify` exit 0 (237 / 152 / 22 / 27); +36 unit tests                             |
 | 3. Migration 0003 + seed            | done             | see `git log` | `npm run verify` exit 0 (237 / 166 / 22 / 27); `db:reset:local` + `db:verify:local` clean |
-| 4. Content API skeleton + documents | done             | see `git log` | see below                                                                                 |
+| 4. Content API skeleton + documents | done             | see `git log` | `npm run verify` exit 0 (237 / 193 / 22 / 27)                                             |
+| 5. Drafts, concurrency, checkpoints | done             | see `git log` | `npm run verify` exit 0 (237 / 211 / 22 / 27)                                             |
 
 ### Progress log
 

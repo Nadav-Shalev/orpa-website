@@ -156,6 +156,42 @@ Route paths stay reserved while a document is archived, so restoring never colli
 | Soft delete and restoration           | `documents.archived_at` / `archived_by`; restoring clears them. Hard deletes are blocked by foreign keys.                                                                         |
 | AI translation with human approval    | `translation_status` ∈ `original`, `ai_draft`, `approved`; plus the source locale row and the **immutable source revision** the translation was made from (see below).            |
 
+### Autosave and idempotency (ORPA-004)
+
+`PUT /api/admin/content/locales/{id}/draft` with `{ baseVersion, saveId, content }`
+(`src/server/content/drafts.ts`). Content is validated (schema v1, draft level) and stored as
+canonical JSON. One `db.batch()` under one precondition (`draft_version = baseVersion`, document
+not archived): automatic checkpoint of the previous draft, `documents.updated_at`, and — last —
+the compare-and-set `UPDATE` (`draft_version + 1`, `draft_saved_at/by`, `draft_save_id = saveId`,
+`approved` → `ai_draft`). Outcomes:
+
+- applied → `200 { draftVersion, savedAt, replayed: false, checkpointCreated }`;
+- `draft_save_id = saveId`, `draft_version = baseVersion + 1`, and stored JSON = canonical request
+  → **replay** `200 { replayed: true }` (lost response; nothing written);
+- `draft_save_id = saveId` otherwise → `422 idempotency_key_reused` (nothing written);
+- stale base → `409 draft_conflict { current: { draftVersion, savedAt, savedBy } }` — a newer
+  version is never overwritten and an older payload is never reported as current;
+- archived → `409 document_archived`.
+
+Only the **last** request id is stored: with one in-flight write per locale (client contract),
+only the most recent request can need a replay; any older request is either superseded (conflict
+is the truthful answer) or was never applied (its base is stale). No idempotency table is needed.
+
+### Checkpoints and retention (ORPA-004)
+
+- `auto`: taken inside an autosave batch, of the **previous** draft, when no revision of the
+  locale was created in the last 15 minutes and that draft version is not captured yet (so a long
+  session yields one every ~15 minutes and the end of a session survives a pause).
+- `manual` / `before_restore` / `before_translation` / `restore`: see the content API.
+- **Retention** (`src/server/content/revisions.ts`): the newest 30 checkpoints per locale are
+  kept; older checkpoints are deleted only when no column references them
+  (`restored_from_revision_id`, both `translation_source_revision_id` columns,
+  `translation_approved_source_revision_id`, `published_revision_id` — the list is checked against
+  the schema's foreign keys by `tests/db/content-drafts.test.ts`). Published revisions are never
+  deleted (trigger). Pruning runs after a checkpoint insert as a separate best-effort batch (an
+  audit event `revision.prune` with the count, then the delete); a failure is logged and never
+  affects the save.
+
 ### Translation freshness
 
 A translated locale row stores `translation_source_locale_id` (the source locale row of the

@@ -16,6 +16,8 @@ import { parseStoredContent } from '@/lib/content/schema';
 import { queryAll, queryFirst } from '@/server/db/query';
 import type { TranslationStatus } from '@/server/db/schema';
 
+import { fail } from './result';
+
 export interface LocaleStateRow {
   id: string;
   document_id: string;
@@ -173,4 +175,20 @@ export function toDraftResponse(row: LocaleStateRow): DraftResponse {
     content: parseStoredContent(row.document_type, row.draft_json)?.content ?? null,
     draftSavedBy: actorRef(row.draft_saved_by, row.saved_by_name),
   };
+}
+
+/** The structured body of a `draft_conflict`: what the client must reload. */
+export function draftConflict(row: {
+  draft_version: number;
+  draft_saved_at: string | null;
+  draft_saved_by: string | null;
+  saved_by_name: string | null;
+}) {
+  return fail(409, 'draft_conflict', {
+    current: {
+      draftVersion: row.draft_version,
+      savedAt: row.draft_saved_at,
+      savedBy: actorRef(row.draft_saved_by, row.saved_by_name),
+    },
+  });
 }

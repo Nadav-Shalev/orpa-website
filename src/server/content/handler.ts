@@ -10,7 +10,12 @@
  */
 import type { z } from 'astro/zod';
 
-import { CONTENT_API_BASE, createDocumentRequest, createLocaleRequest } from '@/lib/content/api';
+import {
+  CONTENT_API_BASE,
+  createDocumentRequest,
+  createLocaleRequest,
+  saveDraftRequest,
+} from '@/lib/content/api';
 import { contentIdPattern } from '@/lib/content/rich-text';
 import { authorize } from '@/server/auth/access';
 import { AuthConfigurationError, readAuthConfig } from '@/server/auth/config';
@@ -27,6 +32,7 @@ import {
   listDocuments,
   parseDocumentListQuery,
 } from './documents';
+import { saveDraft } from './drafts';
 import { parseWith, readJsonBody, toResponse } from './http';
 import { fail, type ContentContext, type Result } from './result';
 
@@ -94,6 +100,9 @@ export const contentRoutes: readonly ContentRoute[] = [
     createLocale(ctx, ctx.params.documentId ?? '', body),
   ),
   get('locales/:localeId', 'content.edit', (ctx) => getDraft(ctx.db, ctx.params.localeId ?? '')),
+  write('PUT', 'locales/:localeId/draft', 'content.edit', saveDraftRequest, (ctx, body) =>
+    saveDraft(ctx, ctx.params.localeId ?? '', body),
+  ),
 ];
 
 type Match =
