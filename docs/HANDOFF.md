@@ -1,8 +1,8 @@
 # HANDOFF.md — Project State & Continuity
 
 > Main source of truth for the current project state. **Last updated: 2026-11-27**, at the end of
-> the ORPA-004 implementation (automated verification passed; **owner acceptance pending**). If
-> anything here disagrees with the repository, trust the repository and fix this file.
+> the ORPA-004 closure (implemented, automatically verified, **owner-accepted**). If anything
+> here disagrees with the repository, trust the repository and fix this file.
 
 ---
 
@@ -142,12 +142,11 @@ Auth is implemented — ORPA-003; the content engine — ORPA-004.)
   Implementation commit **`0c52ca0`** (`feat: ORPA-003 authentication and authorization`); the
   documentation-closure commit follows it (`git log --oneline`). Local development only: nothing
   pushed, nothing deployed, no remote Cloudflare resources.
-- **ORPA-004 — Content Management Engine: IMPLEMENTED, automated verification passed —
-  awaiting owner acceptance.** Plan (Revision 2 + four final clarifications) approved and
+- **ORPA-004 — Content Management Engine: CLOSED (owner-accepted 2026-11-27).** Plan (Revision 2 + four final clarifications) approved and
   implementation authorized by the owner on 2026-11-27; the approved plan is preserved in
   **`docs/ORPA-004_PLAN.md`** (functional specification). Milestones 0–11 done with one local
   commit each (see "ORPA-004 progress" below and `git log --oneline`). Final `npm run verify`:
-  Verification & Quality → ORPA-004 results. Owner manual acceptance: "ORPA-004 owner acceptance
+  Verification & Quality → ORPA-004 results. Owner manual acceptance (passed): "ORPA-004 owner acceptance
   checklist" (not performed by an agent). Nothing pushed, nothing deployed, no remote Cloudflare
   resources. **Do not start ORPA-005** before owner acceptance.
 - **Implemented in ORPA-004:** additive migration `0003_content_engine.sql`; shared content model
@@ -952,6 +951,23 @@ dev`; sign in with TOTP.
    keyboard navigation) — design is ORPA-005, only correctness is expected here.
 10. Optional: `npm run db:inspect:local` / `npm run db:verify:local` after the session.
 
+### ORPA-004 owner acceptance (2026-11-27)
+
+The owner reports that manual acceptance **passed** (22 scenarios, run in Chrome with DevTools
+against the content API on the local Workers + D1 runtime). Recorded as owner-reported evidence — an
+agent did not repeat it. Covered: document creation (he/en), drafts and autosave, compare-and-set
+conflicts (`draft_conflict`, stale publish/unpublish), publishing visible on the next request,
+translation approval and freshness, revision history and restore, archive/unarchive (never
+republishes), and unpublish/republish. Final observed local state: Hebrew article at draft version
+4, published revision number 6, public route 200; English page 404 by design (unpublished).
+
+Closure audit (agent, 2026-11-27): `npm run verify` exit 0 on `d42e6f2`; requirements A–G traced to
+tests with no blocking defect; the one test gap found (a published English translation when its
+Hebrew source is unpublished) was closed with three regression tests in
+`tests/db/content-translations.test.ts` and revealed no defect. The accidental zero-byte root file
+`null)` (untracked, unreferenced) was removed. Production Cloudflare resources have not been
+provisioned and nothing has been deployed.
+
 ### Progress log
 
 - 2026-11-27 — Owner approved the ORPA-004 plan (Revision 2 + final clarifications: safe
@@ -1002,7 +1018,7 @@ dev`; sign in with TOTP.
 | `npm run cf-typegen:check`                      | Pass — "Types at worker-configuration.d.ts are up to date" (`wrangler.jsonc` unchanged)                                                                                                                         |
 | `npm run check`                                 | Pass — 0 errors / 0 warnings / 0 hints                                                                                                                                                                          |
 | `npm test` (unit + component)                   | Pass — 21 files, **248/248** (201 before + 47 new)                                                                                                                                                              |
-| `npm run test:db`                               | Pass — 18 files, **264/264** (152 before + 112 new; ~197 s)                                                                                                                                                     |
+| `npm run test:db`                               | Pass — 18 files, **267/267** (152 before + 112 + 3 closure tests; ~197 s)                                                                                                                                       |
 | `npm run build`                                 | Pass — 4 pages prerendered (the reserved routes) + Worker                                                                                                                                                       |
 | `npm run test:build`                            | Pass — **24/24** (22 before + 2 new)                                                                                                                                                                            |
 | `npm run test:runtime` (astro preview, workerd) | Pass — 3 files, **39/39** (27 before + 12 content E2E); temp D1; no leftover processes                                                                                                                          |
@@ -1011,7 +1027,7 @@ dev`; sign in with TOTP.
 | Local DB (`db:migrations:list` / `db:verify`)   | No pending migrations; `quick_check` ok, all 13 checks empty                                                                                                                                                    |
 | Manual `astro dev` smoke test (seeded local D1) | Published article 200 + `no-store`, draft text absent, category shown, hreflang he only; unpublished translation, archived practice area, unknown path 404; `/he/about` still static; content API anonymous 401 |
 | Secret scan (files changed since `072630a`)     | Clean; `.dev.vars`, `.wrangler/`, `dist/` ignored                                                                                                                                                               |
-| Browser acceptance (owner)                      | **Pending** — "ORPA-004 owner acceptance checklist"; not performed by an agent                                                                                                                                  |
+| Browser acceptance (owner)                      | **Passed 2026-11-27 (owner-reported, 22 scenarios)** — see "ORPA-004 owner acceptance"; not performed by an agent                                                                                               |
 
 - **Failed along the way (all fixed):** a reused latest `saveId` with a matching base applied as a
   new save (fixed: classified before any write; test added); a test helper defaulted a missing
@@ -1094,7 +1110,7 @@ ORPA-002 results, 2026-11-26, Windows 11, Node 24.22.3 (ORPA-001 results: `docs/
 
 ## Recent Changes
 
-- **ORPA-004** (implemented, automated verification passed, owner acceptance pending): see
+- **ORPA-004** (closed 2026-11-27: implemented, automatically verified, owner-accepted): see
   "Implemented in ORPA-004" and "ORPA-004 progress". `verify` itself is unchanged — new tests live
   in the existing suites; the runtime harness gained an editor account (`accounts.content`) and the
   build-output config the `@` alias. Commits `eb6ba58` … `f464fa5` plus the close-out commit.
@@ -1137,6 +1153,11 @@ ORPA-002 results, 2026-11-26, Windows 11, Node 24.22.3 (ORPA-001 results: `docs/
      "outdated" until re-approved and republished (id-based freshness, by design).
   5. **Local accounts were deleted** by the Step 3 `db:reset:local`; recreate them for manual
      testing (see the ORPA-004 owner acceptance checklist).
+  6. **Editor and Administrator hold identical content permissions** (by design); the matrix is
+     tested, but a future role split needs role-specific tests.
+  7. **Home/about cutover to the CMS** and **R2 media delivery** are ORPA-005 decisions (below and
+     `docs/ORPA-004_PLAN.md` §3); the Workers CPU benchmark for rendering and sign-in remains an
+     ORPA-008 gate.
 - **Media dependency (owner, 2026-11-27):** ORPA-004 blocks publishing any media reference (no
   R2 and no delivery route exist; a `media_assets` row alone does not prove an image can be
   served). Production-quality public pages with images require an operational media delivery
@@ -1181,9 +1202,8 @@ ORPA-002 results, 2026-11-26, Windows 11, Node 24.22.3 (ORPA-001 results: `docs/
 
 - **ORPA-003:** closed — nothing remains to do for it (release gates are listed under Open
   Issues & Blockers).
-- **ORPA-004:** implementation complete and automatically verified; **awaiting owner
-  acceptance** (checklist under "ORPA-004 owner acceptance checklist"). Fix anything the owner
-  reports before closing it; record the acceptance in this file and `docs/TASKS.md`.
+- **ORPA-004:** closed — nothing remains to do for it (deferred follow-ups are listed under
+  Open Issues & Blockers → "ORPA-004 release considerations").
 - **Before ORPA-005 starts (owner decision required):** reassess whether R2 uploads + media
   delivery must be implemented before or within ORPA-005 (public pages with images need it), and
   plan the home/about cutover (`docs/ORPA-004_PLAN.md` §3). Do not start ORPA-005 without

@@ -2,10 +2,18 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { DraftResponse, RevisionSummary } from '@/lib/content/api';
 import { canonicalJson } from '@/lib/content/canonical-json';
-import { queryFirst } from '@/server/db/query';
+import { getPublishedByRoute } from '@/server/content/public';
+import { queryAll, queryFirst } from '@/server/db/query';
 import { applyTranslationDraft } from '@/server/content/translations';
 
-import { article, auditEvents, ContentApi, signedIn, snapshotContent } from './content-helpers';
+import {
+  article,
+  auditEvents,
+  ContentApi,
+  localeRow,
+  signedIn,
+  snapshotContent,
+} from './content-helpers';
 import { createTestDatabase, exec, uid, type TestDatabase } from './helpers';
 
 // Translation review bound to an exact draft version; public freshness from the immutable
@@ -263,6 +271,111 @@ describe('published translation freshness (immutable provenance)', () => {
     const repeat = await publish(he, heDraft.draftVersion);
     expect(repeat.body).toMatchObject({ alreadyPublished: true, revisionId: h1 });
     expect((await translation(en))?.published?.isOutdated).toBe(false);
+  });
+});
+
+describe('unpublishing the source of a published translation', () => {
+  const unpublish = (localeId: string, expectedPublishedRevisionId: string) =>
+    api.post(`locales/${localeId}/unpublish`, { expectedPublishedRevisionId });
+  const freshness = (en: string) =>
+    queryFirst<{ is_outdated: number; published_source_revision_id: string }>(
+      t.db,
+      'SELECT is_outdated, published_source_revision_id FROM published_translation_freshness WHERE document_locale_id = ?',
+      [en],
+    );
+
+  it('takes only the source offline, keeps the English publication, and reports it outdated', async () => {
+    const { he, en, h1 } = await translatedArticle();
+    await api.save(en, 0, article({ title: 'English for H1' }));
+    await approve(en, 1, h1);
+    const e1 = String((await publish(en, 1)).body.revisionId);
+    const heRoute = (await api.draft(he)).routePath;
+    const enRoute = (await api.draft(en)).routePath;
+    expect(await getPublishedByRoute(t.db, heRoute)).not.toBeNull();
+    expect(await getPublishedByRoute(t.db, enRoute)).not.toBeNull();
+    const enBefore = await localeRow(t.db, en);
+    const approvalBefore = (await translation(en))?.review;
+    const revisionsBefore = await queryAll(
+      t.db,
+      'SELECT * FROM content_revisions WHERE document_locale_id IN (?, ?) ORDER BY id',
+      [he, en],
+    );
+
+    expect((await unpublish(he, h1)).body).toEqual({ changed: true });
+
+    // The Hebrew source is no longer public; the English page still is, unchanged.
+    expect(await getPublishedByRoute(t.db, heRoute)).toBeNull();
+    const live = await getPublishedByRoute(t.db, enRoute);
+    expect(live?.revisionId).toBe(e1);
+    expect(live?.content).toMatchObject({ title: 'English for H1' });
+    expect(live?.routes).toEqual({ en: enRoute });
+
+    // English locale row (draft, approval, publication) and every revision are untouched.
+    expect(await localeRow(t.db, en)).toEqual(enBefore);
+    expect((await translation(en))?.review).toEqual(approvalBefore);
+    expect(
+      await queryAll(
+        t.db,
+        'SELECT * FROM content_revisions WHERE document_locale_id IN (?, ?) ORDER BY id',
+        [he, en],
+      ),
+    ).toEqual(revisionsBefore);
+    expect((await api.draft(he)).published).toBeNull();
+    expect((await api.draft(en)).published?.revisionId).toBe(e1);
+
+    // Freshness contract: the published English revision derives from H1, which is no longer
+    // the source's published revision, so it is reported outdated (view and API agree).
+    expect(await freshness(en)).toEqual({ is_outdated: 1, published_source_revision_id: h1 });
+    expect((await translation(en))?.published).toEqual({ sourceRevisionId: h1, isOutdated: true });
+    expect((await translation(en))?.draftSourceIsCurrent).toBe(false);
+  });
+
+  it('republishing the source with a new immutable revision keeps the old provenance outdated until English is re-approved and republished', async () => {
+    const { he, en, h1 } = await translatedArticle();
+    await api.save(en, 0, article({ title: 'English for H1' }));
+    await approve(en, 1, h1);
+    const e1 = String((await publish(en, 1)).body.revisionId);
+    await unpublish(he, h1);
+
+    const heDraft = await api.draft(he);
+    const republished = await publish(he, heDraft.draftVersion);
+    expect(republished.status).toBe(200);
+    expect(republished.body).toMatchObject({ alreadyPublished: false });
+    const h2 = String(republished.body.revisionId);
+    expect(h2).not.toBe(h1);
+    // The earlier published revision is immutable and still there.
+    const old = await queryFirst<{ revision_type: string; snapshot_json: string }>(
+      t.db,
+      'SELECT revision_type, snapshot_json FROM content_revisions WHERE id = ?',
+      [h1],
+    );
+    expect(old?.revision_type).toBe('published');
+    expect(await getPublishedByRoute(t.db, heDraft.routePath)).toMatchObject({ revisionId: h2 });
+
+    // Id-based freshness: the live English revision still derives from H1, not H2.
+    expect(await freshness(en)).toEqual({ is_outdated: 1, published_source_revision_id: h1 });
+    expect((await api.draft(en)).published?.revisionId).toBe(e1);
+
+    // Re-approving against H2 and republishing English makes it fresh again (new revision E2).
+    expect((await approve(en, 1, h2)).status).toBe(200);
+    const e2 = await publish(en, 1);
+    expect(e2.body).toMatchObject({ alreadyPublished: false, translationOutdated: false });
+    expect(e2.body.revisionId).not.toBe(e1);
+    expect(await freshness(en)).toEqual({ is_outdated: 0, published_source_revision_id: h2 });
+  });
+
+  it('refuses a stale unpublish of the source and leaves everything unchanged', async () => {
+    const { he, en, h1 } = await translatedArticle();
+    await api.save(en, 0, article({ title: 'English' }));
+    await approve(en, 1, h1);
+    await publish(en, 1);
+    const h2 = await publishHebrew(he, 'מקור 2');
+    const before = await snapshotContent(t.db);
+    const stale = await unpublish(he, h1);
+    expect(stale.status).toBe(409);
+    expect(stale.body).toMatchObject({ error: 'publication_conflict' });
+    expect(await snapshotContent(t.db)).toEqual(before);
+    expect((await api.draft(he)).published?.revisionId).toBe(h2);
   });
 });
 

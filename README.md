@@ -4,8 +4,7 @@ Bilingual (Hebrew RTL / English LTR) law-firm website with a custom CMS, planned
 `orpadolev.com`. Built with Astro, TypeScript, React, and Tailwind CSS, running on Cloudflare
 Workers with a Cloudflare D1 database (R2 media storage comes later).
 
-**Current stage:** ORPA-004 (content management engine) is **implemented and automatically
-verified, awaiting owner acceptance**, on top of ORPA-003 (admin sign-in with mandatory two-factor
+**Current stage:** ORPA-004 (content management engine) is **completed and owner-accepted**, on top of ORPA-003 (admin sign-in with mandatory two-factor
 authentication, owner-accepted) and the Cloudflare runtime with a **local** D1 database. The
 content engine has a secure API (`/api/admin/content/*`) and published content appears on the site
 immediately; there is no admin editor UI yet (ORPA-006). Not production-ready (see

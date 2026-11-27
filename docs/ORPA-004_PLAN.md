@@ -1,9 +1,10 @@
 # ORPA-004 — Content Management Engine: Approved Implementation Plan (Revision 2 + final clarifications)
 
-> **Status: APPROVED — implementation authorized by the owner (2026-11-27).** Revision 2 was
-> approved with four final clarifications (§0b), which are part of the specification. Proceed
-> milestone by milestone (§12); stop after ORPA-004 and wait for owner acceptance. No push, deploy,
-> remote resources, DNS changes, or ORPA-005 work.
+> **Status: CLOSED (2026-11-27).** Approved by the owner with four final clarifications (§0b),
+> implemented milestone by milestone (§12), and accepted by the owner after manual testing on
+> 2026-11-27. The §15 criteria are ticked with their evidence. This file remains the functional
+> specification; it was not rewritten after approval. No push, deploy, remote resources, DNS
+> changes, or ORPA-005 work.
 
 ## 0b. Final clarifications (binding)
 
@@ -745,23 +746,40 @@ collide with `/api/auth/[...all]`; never `src/fetch.ts`. URL rules (approved): p
 
 ## 15. Acceptance criteria
 
-- [ ] 0003 is additive (no drops/rebuilds), applies to fresh and existing (0001–0002 + seed) DBs; 0001/0002 unchanged; ORPA-002/003 tests pass unchanged except documented seed expectations; `db:verify:local` clean.
-- [ ] Documents of all three types; he/en locales independent in draft, version, approval, publication, route.
-- [ ] Autosave: CAS; no silent overwrite; structured 409; lost-response replay; retries never overwrite newer content or claim an older payload is current; key reuse with other content rejected; network errors never reported as saved; published revision unaffected by drafts.
-- [ ] Auto checkpoints ≤ every ~15 min of activity; manual checkpoints idempotent; retention keeps ≥ 30 newest + all referenced; published revisions never deleted; pruning never fails a user operation.
-- [ ] Publishing is atomic, copies the stored draft at the expected version, creates a new immutable revision, moves only that locale's pointer, is idempotent, and is blocked by conflicts, archive, missing/invalid approval, unacknowledged outdated approval, and unresolvable media.
-- [ ] Translation approval binds to the exact draft version and the source published revision; any later edit requires re-approval; approval and save are concurrency-safe.
-- [ ] Published translation freshness derives only from the immutable provenance of the currently published revision; approving an unpublished draft never changes it (H5/E3/H6 scenario passes).
-- [ ] Route changes allowed only for never-published locales, with `expectedRoutePath` CAS (`409 route_conflict`); `409 route_locked` otherwise; canonical policy unchanged.
-- [ ] Unpublish requires `expectedPublishedRevisionId`; a newer publication is never cancelled (`409 publication_conflict`); repeated unpublish is idempotent.
-- [ ] Every compare-and-set checks that its intended change occurred; a failed CAS never returns success, writes an audit event, or modifies anything (verified on local D1).
-- [ ] HANDOFF/TASKS record that public pages with images need operational media delivery before ORPA-005 completes, with a reassessment before ORPA-005 starts.
-- [ ] Category assignments become public only via an explicit publish, independently per language; listings filter on published snapshots; definitions managed with `content.publish`.
-- [ ] Restore creates a new draft version (upgraded) without changing history or publication; archive hides content and keeps history; unarchive never republishes; a previously live revision can be restored and deliberately republished.
-- [ ] Public delivery: published changes visible on the next request without build/deploy; `Cache-Control: no-store`; drafts/checkpoints/unpublished/archived never served; canonical/hreflang from published locales; reserved static routes protected; no media rendered without delivery.
-- [ ] All admin content endpoints require a 2FA session + documented permission; cross-origin writes 403; stable error codes; no sensitive data in errors/logs; significant changes audited.
-- [ ] `npm run verify` passes with exact results recorded; no secrets committed; nothing pushed/deployed; no remote Cloudflare resources.
-- [ ] AGENTS.md, HANDOFF.md (incl. ORPA-005 cutover plan), TASKS.md, DATABASE.md, FRONTEND_GUIDELINES.md (wording), README.md, `src/server/README.md` match the code.
+- [x] 0003 is additive (no drops/rebuilds), applies to fresh and existing (0001–0002 + seed) DBs; 0001/0002 unchanged; ORPA-002/003 tests pass unchanged except documented seed expectations; `db:verify:local` clean.
+      **Verified** — `content-migration` (fresh DB and 0001–0002 + seed), `migrations.test.ts` exact lists; `git diff 072630a HEAD -- migrations` adds only 0003; `db:verify:local` clean (`quick_check` ok, 13 empty checks) on the owner's database after manual acceptance.
+- [x] Documents of all three types; he/en locales independent in draft, version, approval, publication, route.
+      **Verified** — `content-documents`, `content-publishing`, `content-translations`; owner scenarios.
+- [x] Autosave: CAS; no silent overwrite; structured 409; lost-response replay; retries never overwrite newer content or claim an older payload is current; key reuse with other content rejected; network errors never reported as saved; published revision unaffected by drafts.
+      **Verified (server side)** — `content-drafts` (18 tests: CAS, 409, replay, key reuse, concurrent saves); owner CAS-conflict scenarios. The client-side clauses (one write in flight, "saved" only after a matching 200) are the documented client contract of §6 for the editor UI (ORPA-006) — deferred by the specification, not implemented here.
+- [x] Auto checkpoints ≤ every ~15 min of activity; manual checkpoints idempotent; retention keeps ≥ 30 newest + all referenced; published revisions never deleted; pruning never fails a user operation.
+      **Verified** — `content-drafts` (15-minute rule, retention 30 + referenced, FK-coverage introspection), `content-revisions` (manual checkpoint idempotency), published-revision trigger in `content-migration`.
+- [x] Publishing is atomic, copies the stored draft at the expected version, creates a new immutable revision, moves only that locale's pointer, is idempotent, and is blocked by conflicts, archive, missing/invalid approval, unacknowledged outdated approval, and unresolvable media.
+      **Verified** — `content-publishing` (atomicity, one-locale publish, idempotency, conflicts, archive, `media_unavailable`), `content-translations` (approval gating); owner publish scenarios.
+- [x] Translation approval binds to the exact draft version and the source published revision; any later edit requires re-approval; approval and save are concurrency-safe.
+      **Verified** — `content-translations` ("version-bound approval": exact version, edit invalidates, approve/save race, legacy fail-closed), trigger tests in `content-migration`.
+- [x] Published translation freshness derives only from the immutable provenance of the currently published revision; approving an unpublished draft never changes it (H5/E3/H6 scenario passes).
+      **Verified** — `content-translations` H5/E3/H6 scenario and the closure tests "unpublishing the source of a published translation" (source unpublished → English stays live and is reported outdated; source republished → still outdated until re-approved and republished).
+- [x] Route changes allowed only for never-published locales, with `expectedRoutePath` CAS (`409 route_conflict`); `409 route_locked` otherwise; canonical policy unchanged.
+      **Verified** — `content-archive-routes` (`route_conflict`, `route_locked` after publish/unpublish/archive, concurrent edits, route vs publish race).
+- [x] Unpublish requires `expectedPublishedRevisionId`; a newer publication is never cancelled (`409 publication_conflict`); repeated unpublish is idempotent.
+      **Verified** — `content-publishing` "unpublishing" (stale `publication_conflict`, repeated, racing) plus the closure tests for a stale source unpublish.
+- [x] Every compare-and-set checks that its intended change occurred; a failed CAS never returns success, writes an audit event, or modifies anything (verified on local D1).
+      **Verified** — before/after `snapshotContent` equality in the conflict tests across the `content-*` D1 suites (Miniflare D1 batch semantics, spike recorded in HANDOFF).
+- [x] HANDOFF/TASKS record that public pages with images need operational media delivery before ORPA-005 completes, with a reassessment before ORPA-005 starts.
+      **Verified** — HANDOFF Open Issues (media dependency) and TASKS (ORPA-005 checklist) both record it with the reassessment-before-ORPA-005 requirement.
+- [x] Category assignments become public only via an explicit publish, independently per language; listings filter on published snapshots; definitions managed with `content.publish`.
+      **Verified** — `content-categories` (draft assignments invisible, he/en independent, unknown/archived categories rejected, listings from published snapshots).
+- [x] Restore creates a new draft version (upgraded) without changing history or publication; archive hides content and keeps history; unarchive never republishes; a previously live revision can be restored and deliberately republished.
+      **Verified** — `content-revisions` (restore), `content-archive-routes` (archive keeps history; unarchive does not republish; restore the live revision, then publish).
+- [x] Public delivery: published changes visible on the next request without build/deploy; `Cache-Control: no-store`; drafts/checkpoints/unpublished/archived never served; canonical/hreflang from published locales; reserved static routes protected; no media rendered without delivery.
+      **Verified** — `tests/runtime/content.test.ts` (next-request visibility, `no-store`, unpublished/archived 404, canonical/hreflang), `ContentPage.test.ts` (no media output, published-only alternates), `tests/build/output.test.ts` (reserved routes = prerendered pages); owner scenarios.
+- [x] All admin content endpoints require a 2FA session + documented permission; cross-origin writes 403; stable error codes; no sensitive data in errors/logs; significant changes audited.
+      **Verified** — `content-http` (permission matrix, denied states, real 2FA session), runtime anonymous 401 and cross-origin 403, audit assertions in the operation suites. Editor and Administrator hold identical content permissions by design, so role differences are untested (nonblocking follow-up).
+- [x] `npm run verify` passes with exact results recorded; no secrets committed; nothing pushed/deployed; no remote Cloudflare resources.
+      **Verified** — closure run of `npm run verify`: exit 0 (see HANDOFF → Verification & Quality → ORPA-004 results); `git remote -v` empty, nothing pushed; nothing deployed; no Cloudflare resources; secret scan clean.
+- [x] AGENTS.md, HANDOFF.md (incl. ORPA-005 cutover plan), TASKS.md, DATABASE.md, FRONTEND_GUIDELINES.md (wording), README.md, `src/server/README.md` match the code.
+      **Verified** — AGENTS.md, HANDOFF.md (incl. ORPA-005 cutover plan, decisions 24–33), TASKS.md, DATABASE.md, FRONTEND_GUIDELINES.md, README.md, `src/server/README.md` updated and reconciled again at closure.
 
 ## Verification
 

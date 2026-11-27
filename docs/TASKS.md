@@ -370,9 +370,9 @@ Details: HANDOFF → Open Issues & Blockers and Authentication → Security limi
 
 ## ORPA-004 — Content Management Engine
 
-**Status:** Completed (2026-11-27) — implementation and automated verification passed;
-**awaiting owner acceptance** (checklist: `docs/HANDOFF.md` → "ORPA-004 owner acceptance
-checklist"). Local only: not pushed, not deployed, no remote Cloudflare resources. ·
+**Status:** Completed and owner-accepted (2026-11-27) — implementation, automated verification,
+and owner manual acceptance (22 scenarios, owner-reported) passed. Local only: not pushed, not
+deployed, no Cloudflare production resources provisioned. ·
 **Dependencies:** ORPA-002, ORPA-003 · **Commits:** `eb6ba58` … `f464fa5` + close-out commit
 **Specification:** [`docs/ORPA-004_PLAN.md`](ORPA-004_PLAN.md) — the approved plan (Revision 2 +
 final clarifications) is authoritative. Scope changes against the original draft checklist (owner
@@ -419,7 +419,7 @@ See `docs/ORPA-004_PLAN.md` §15 (ticked here only when verified):
 - [x] End-to-end HTTP tests against the local Workers + D1 runtime — `tests/runtime/content.test.ts`
       (12 tests)
 - [x] `npm run verify` passing; local DB inspect/verify clean; docs updated; clean tree — final
-      run exit 0 (248 / 264 / 24 / 39); `db:verify:local` clean; tree clean after the close-out
+      run exit 0 (248 / 267 / 24 / 39); `db:verify:local` clean; tree clean after the close-out
       commit
 
 ### Verification results (2026-11-27, Node 24.22.3, Windows 11)
@@ -428,13 +428,16 @@ See `docs/ORPA-004_PLAN.md` §15 (ticked here only when verified):
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Baseline `npm run verify` on `072630a` (before)  | Pass — exit 0 (201 / 152 / 22 / 27)                                                                                                                  |
 | `npm run verify` after each milestone 2–10       | Pass — exit 0 each time (counts in `docs/HANDOFF.md` → ORPA-004 progress)                                                                            |
-| Final `npm run verify` (close-out)               | Pass — exit 0: 248 / 264 / 24 / 39; `astro check` 0/0/0; `npm audit` 0                                                                               |
+| Final `npm run verify` (close-out)               | Pass — exit 0: 248 / 267 / 24 / 39; `astro check` 0/0/0; `npm audit` 0                                                                               |
 | `db:reset:local` (Step 3) / `db:verify:local`    | 3 migrations + seed; `quick_check` ok, 13 checks empty                                                                                               |
 | Manual `astro dev` smoke test (seeded local D1)  | Published article 200 + `no-store`, draft text absent; unpublished / archived / unknown 404; static `/he/about` unchanged; content API anonymous 401 |
 | Secret scan of all files changed since `072630a` | Clean                                                                                                                                                |
 
-**Outstanding issues:** owner manual acceptance pending; release considerations and the media
-dependency are listed in `docs/HANDOFF.md` → Open Issues & Blockers.
+**Outstanding issues:** none blocking. Deferred follow-ups (outside ORPA-004): media delivery / R2
+(reassess before ORPA-005), home/about cutover to the CMS (ORPA-005), Workers CPU benchmark and the
+runtime D1 dependency of CMS pages (ORPA-008), locked published URLs until redirects (ORPA-007), and
+identical Administrator/Editor content permissions. All 17 criteria of `docs/ORPA-004_PLAN.md` §15
+are ticked there with evidence; see `docs/HANDOFF.md` → Open Issues & Blockers.
 
 ## ORPA-005 — Public Website
 
